@@ -7,7 +7,7 @@ import com.nossa_lista.enums.TipoMidia;
 import java.util.List;
 
 /**
- * Fonte externa de metadados de filmes/séries/animes (TMDB, OMDb, Jikan, ...).
+ * Fonte externa de metadados de filmes/séries/animes (TMDB, OMDb, AniList, ...).
  * O CatalogoService itera as implementações em ordem (@Order) até achar resultado.
  */
 public interface ProvedorCatalogo {
@@ -17,7 +17,7 @@ public interface ProvedorCatalogo {
     /** false quando a chave de API não está configurada - o provedor é pulado sem quebrar nada. */
     boolean isDisponivel();
 
-    /** Roteia cada tipo de mídia para o provedor certo (ex: ANIME só para o Jikan). */
+    /** Roteia cada tipo de mídia para o provedor certo (ex: ANIME só para a AniList). */
     boolean suporta(TipoMidia tipo);
 
     List<ResultadoBuscaCatalogoDTO> buscar(String titulo, TipoMidia tipo);

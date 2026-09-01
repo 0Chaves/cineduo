@@ -20,7 +20,7 @@ import java.util.List;
 /**
  * Fonte primária de busca (filmes/séries). Cobre também animes "ocidentalizados"
  * que estejam catalogados como filme/série no TMDB, mas metadados específicos de
- * anime (estúdio, nº episódios) ficam a cargo do JikanProvedorCatalogo.
+ * anime (estúdio, nº episódios) ficam a cargo do AnilistProvedorCatalogo.
  */
 @Slf4j
 @Component

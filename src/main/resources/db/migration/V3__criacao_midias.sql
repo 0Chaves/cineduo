@@ -21,7 +21,7 @@ CREATE TABLE midias (
 
     CONSTRAINT chk_midias_tipo CHECK (tipo IN ('FILME', 'SERIE', 'ANIME')),
     CONSTRAINT chk_midias_status CHECK (status IN ('FILA', 'ASSISTINDO', 'ASSISTIDO', 'DESISTIDO')),
-    CONSTRAINT chk_midias_origem CHECK (origem IN ('MANUAL', 'TMDB', 'OMDB', 'JIKAN')),
+    CONSTRAINT chk_midias_origem CHECK (origem IN ('MANUAL', 'TMDB', 'OMDB', 'ANILIST')),
     -- Evita importar o mesmo título externo duas vezes na mesma lista.
     -- NULLs em id_externo (entradas MANUAL) não colidem entre si (comportamento padrão SQL).
     CONSTRAINT uq_midias_lista_origem_externo UNIQUE (lista_id, origem, id_externo)
