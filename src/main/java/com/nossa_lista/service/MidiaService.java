@@ -1,0 +1,115 @@
+package com.nossa_lista.service;
+
+import com.nossa_lista.domain.Lista;
+import com.nossa_lista.domain.Midia;
+import com.nossa_lista.domain.Nota;
+import com.nossa_lista.domain.Usuario;
+import com.nossa_lista.dto.MidiaEscolhaRequestDTO;
+import com.nossa_lista.dto.MidiaManualRequestDTO;
+import com.nossa_lista.dto.ResultadoBuscaCatalogoDTO;
+import com.nossa_lista.enums.OrigemMidia;
+import com.nossa_lista.enums.StatusMidia;
+import com.nossa_lista.exception.RecursoNaoEncontradoException;
+import com.nossa_lista.exception.RegraDeNegocioException;
+import com.nossa_lista.repository.MidiaRepository;
+import com.nossa_lista.repository.NotaRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class MidiaService {
+
+    private final MidiaRepository midiaRepository;
+    private final NotaRepository notaRepository;
+    private final ListaService listaService;
+    private final CatalogoService catalogoService;
+
+    @Transactional(readOnly = true)
+    public List<Midia> listarDaMinhaLista(StatusMidia filtro, Usuario usuarioAtual) {
+        Lista lista = listaService.buscarMinhaLista(usuarioAtual);
+        return filtro != null
+                ? midiaRepository.findByListaIdAndStatusOrderByCriadoEmDesc(lista.getId(), filtro)
+                : midiaRepository.findByListaIdOrderByCriadoEmDesc(lista.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Nota> listarNotas(Long midiaId) {
+        return notaRepository.findByMidiaId(midiaId);
+    }
+
+    /**
+     * Ponto de entrada compartilhado por MidiaService/NotaService/ComentarioService:
+     * garante que a mídia existe (404) e que o usuário é membro da lista dona dela (403).
+     */
+    @Transactional(readOnly = true)
+    public Midia buscarComPermissao(Long midiaId, Usuario usuarioAtual) {
+        Midia midia = midiaRepository.findById(midiaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
+        listaService.verificarMembro(midia.getLista().getId(), usuarioAtual.getId());
+        return midia;
+    }
+
+    @Transactional
+    public Midia adicionarExterno(MidiaEscolhaRequestDTO dto, Usuario usuarioAtual) {
+        Lista lista = listaService.buscarMinhaLista(usuarioAtual);
+
+        if (midiaRepository.existsByListaIdAndOrigemAndIdExterno(lista.getId(), dto.origem(), dto.idExterno())) {
+            throw new RegraDeNegocioException("Este título já foi adicionado à lista.");
+        }
+
+        ResultadoBuscaCatalogoDTO resultado = catalogoService.buscarPorId(dto.origem(), dto.idExterno(), dto.tipo());
+
+        Midia midia = Midia.builder()
+                .lista(lista)
+                .tipo(resultado.tipo())
+                .titulo(resultado.titulo())
+                .tituloOriginal(resultado.tituloOriginal())
+                .sinopse(resultado.sinopse())
+                .capaUrl(resultado.capaUrl())
+                .ano(resultado.ano())
+                .origem(resultado.origem())
+                .idExterno(resultado.idExterno())
+                .adicionadoPor(usuarioAtual)
+                .build();
+
+        return midiaRepository.save(midia);
+    }
+
+    @Transactional
+    public Midia adicionarManual(MidiaManualRequestDTO dto, Usuario usuarioAtual) {
+        Lista lista = listaService.buscarMinhaLista(usuarioAtual);
+
+        Midia midia = Midia.builder()
+                .lista(lista)
+                .tipo(dto.tipo())
+                .titulo(dto.titulo())
+                .tituloOriginal(dto.tituloOriginal())
+                .sinopse(dto.sinopse())
+                .capaUrl(dto.capaUrl())
+                .ano(dto.ano())
+                .origem(OrigemMidia.MANUAL)
+                .adicionadoPor(usuarioAtual)
+                .build();
+
+        return midiaRepository.save(midia);
+    }
+
+    @Transactional
+    public Midia atualizarStatus(Long midiaId, StatusMidia novoStatus, Usuario usuarioAtual) {
+        Midia midia = buscarComPermissao(midiaId, usuarioAtual);
+        midia.setStatus(novoStatus);
+        midia.setDataAssistido(novoStatus == StatusMidia.ASSISTIDO ? LocalDateTime.now() : null);
+        return midiaRepository.save(midia);
+    }
+
+    @Transactional
+    public void remover(Long midiaId, Usuario usuarioAtual) {
+        Midia midia = buscarComPermissao(midiaId, usuarioAtual);
+        midiaRepository.delete(midia);
+    }
+}

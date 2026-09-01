@@ -1,0 +1,54 @@
+package com.nossa_lista.service;
+
+import com.nossa_lista.domain.Comentario;
+import com.nossa_lista.domain.Midia;
+import com.nossa_lista.domain.Usuario;
+import com.nossa_lista.exception.RecursoNaoEncontradoException;
+import com.nossa_lista.repository.ComentarioRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class ComentarioService {
+
+    private final ComentarioRepository comentarioRepository;
+    private final MidiaService midiaService;
+
+    @Transactional(readOnly = true)
+    public List<Comentario> listar(Long midiaId, Usuario usuarioAtual) {
+        midiaService.buscarComPermissao(midiaId, usuarioAtual);
+        return comentarioRepository.findByMidiaIdOrderByCriadoEmAsc(midiaId);
+    }
+
+    @Transactional
+    public Comentario adicionar(Long midiaId, String texto, Usuario usuarioAtual) {
+        Midia midia = midiaService.buscarComPermissao(midiaId, usuarioAtual);
+
+        Comentario comentario = Comentario.builder()
+                .midia(midia)
+                .usuario(usuarioAtual)
+                .texto(texto)
+                .build();
+
+        return comentarioRepository.save(comentario);
+    }
+
+    @Transactional
+    public void remover(Long midiaId, Long comentarioId, Usuario usuarioAtual) {
+        midiaService.buscarComPermissao(midiaId, usuarioAtual);
+
+        Comentario comentario = comentarioRepository.findById(comentarioId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Comentário não encontrado."));
+
+        if (!comentario.getUsuario().getId().equals(usuarioAtual.getId())) {
+            throw new AccessDeniedException("Você só pode remover seus próprios comentários.");
+        }
+
+        comentarioRepository.delete(comentario);
+    }
+}

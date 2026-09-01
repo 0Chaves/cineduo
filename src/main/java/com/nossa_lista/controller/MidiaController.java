@@ -1,0 +1,106 @@
+package com.nossa_lista.controller;
+
+import com.nossa_lista.domain.Midia;
+import com.nossa_lista.domain.Usuario;
+import com.nossa_lista.dto.*;
+import com.nossa_lista.enums.StatusMidia;
+import com.nossa_lista.enums.TipoMidia;
+import com.nossa_lista.service.CatalogoService;
+import com.nossa_lista.service.ComentarioService;
+import com.nossa_lista.service.MidiaService;
+import com.nossa_lista.service.NotaService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * Mídia e seus sub-recursos naturais (nota, comentário) num único controller -
+ * cada um teria sua própria classe quase vazia, sem ganho real de organização.
+ */
+@RestController
+@RequestMapping("/midias")
+@RequiredArgsConstructor
+public class MidiaController {
+
+    private final MidiaService midiaService;
+    private final CatalogoService catalogoService;
+    private final NotaService notaService;
+    private final ComentarioService comentarioService;
+
+    @GetMapping("/buscar-externo")
+    public List<ResultadoBuscaCatalogoDTO> buscarExterno(@RequestParam String titulo, @RequestParam TipoMidia tipo) {
+        return catalogoService.buscar(titulo, tipo);
+    }
+
+    @PostMapping("/externo")
+    public ResponseEntity<MidiaResponseDTO> adicionarExterno(@Valid @RequestBody MidiaEscolhaRequestDTO dto,
+                                                               @AuthenticationPrincipal Usuario usuarioAtual) {
+        Midia midia = midiaService.adicionarExterno(dto, usuarioAtual);
+        return ResponseEntity.status(HttpStatus.CREATED).body(paraDTO(midia));
+    }
+
+    @PostMapping("/manual")
+    public ResponseEntity<MidiaResponseDTO> adicionarManual(@Valid @RequestBody MidiaManualRequestDTO dto,
+                                                              @AuthenticationPrincipal Usuario usuarioAtual) {
+        Midia midia = midiaService.adicionarManual(dto, usuarioAtual);
+        return ResponseEntity.status(HttpStatus.CREATED).body(paraDTO(midia));
+    }
+
+    @GetMapping
+    public List<MidiaResponseDTO> listar(@RequestParam(required = false) StatusMidia status,
+                                          @AuthenticationPrincipal Usuario usuarioAtual) {
+        return midiaService.listarDaMinhaLista(status, usuarioAtual).stream().map(this::paraDTO).toList();
+    }
+
+    @GetMapping("/{id}")
+    public MidiaResponseDTO buscar(@PathVariable Long id, @AuthenticationPrincipal Usuario usuarioAtual) {
+        return paraDTO(midiaService.buscarComPermissao(id, usuarioAtual));
+    }
+
+    @PatchMapping("/{id}/status")
+    public MidiaResponseDTO atualizarStatus(@PathVariable Long id, @Valid @RequestBody MidiaStatusUpdateDTO dto,
+                                             @AuthenticationPrincipal Usuario usuarioAtual) {
+        return paraDTO(midiaService.atualizarStatus(id, dto.status(), usuarioAtual));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> remover(@PathVariable Long id, @AuthenticationPrincipal Usuario usuarioAtual) {
+        midiaService.remover(id, usuarioAtual);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/notas")
+    public NotaResponseDTO avaliar(@PathVariable Long id, @Valid @RequestBody NotaRequestDTO dto,
+                                    @AuthenticationPrincipal Usuario usuarioAtual) {
+        return NotaResponseDTO.from(notaService.avaliar(id, dto.nota(), usuarioAtual));
+    }
+
+    @GetMapping("/{id}/comentarios")
+    public List<ComentarioResponseDTO> listarComentarios(@PathVariable Long id, @AuthenticationPrincipal Usuario usuarioAtual) {
+        return comentarioService.listar(id, usuarioAtual).stream().map(ComentarioResponseDTO::from).toList();
+    }
+
+    @PostMapping("/{id}/comentarios")
+    public ResponseEntity<ComentarioResponseDTO> adicionarComentario(@PathVariable Long id,
+                                                                       @Valid @RequestBody ComentarioRequestDTO dto,
+                                                                       @AuthenticationPrincipal Usuario usuarioAtual) {
+        var comentario = comentarioService.adicionar(id, dto.texto(), usuarioAtual);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ComentarioResponseDTO.from(comentario));
+    }
+
+    @DeleteMapping("/{id}/comentarios/{comentarioId}")
+    public ResponseEntity<Void> removerComentario(@PathVariable Long id, @PathVariable Long comentarioId,
+                                                    @AuthenticationPrincipal Usuario usuarioAtual) {
+        comentarioService.remover(id, comentarioId, usuarioAtual);
+        return ResponseEntity.noContent().build();
+    }
+
+    private MidiaResponseDTO paraDTO(Midia midia) {
+        return MidiaResponseDTO.from(midia, midiaService.listarNotas(midia.getId()));
+    }
+}

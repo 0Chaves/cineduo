@@ -1,0 +1,44 @@
+package com.nossa_lista.dto;
+
+import com.nossa_lista.domain.Midia;
+import com.nossa_lista.domain.Nota;
+import com.nossa_lista.enums.OrigemMidia;
+import com.nossa_lista.enums.StatusMidia;
+import com.nossa_lista.enums.TipoMidia;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+public record MidiaResponseDTO(
+        Long id,
+        TipoMidia tipo,
+        String titulo,
+        String tituloOriginal,
+        String sinopse,
+        String capaUrl,
+        Integer ano,
+        StatusMidia status,
+        LocalDateTime dataAssistido,
+        OrigemMidia origem,
+        UsuarioResponseDTO adicionadoPor,
+        List<NotaResponseDTO> notas,
+        LocalDateTime criadoEm
+) {
+    public static MidiaResponseDTO from(Midia midia, List<Nota> notas) {
+        return new MidiaResponseDTO(
+                midia.getId(),
+                midia.getTipo(),
+                midia.getTitulo(),
+                midia.getTituloOriginal(),
+                midia.getSinopse(),
+                midia.getCapaUrl(),
+                midia.getAno(),
+                midia.getStatus(),
+                midia.getDataAssistido(),
+                midia.getOrigem(),
+                UsuarioResponseDTO.from(midia.getAdicionadoPor()),
+                notas.stream().map(NotaResponseDTO::from).toList(),
+                midia.getCriadoEm()
+        );
+    }
+}

@@ -1,0 +1,109 @@
+package com.nossa_lista.service;
+
+import com.nossa_lista.domain.Lista;
+import com.nossa_lista.domain.MembroLista;
+import com.nossa_lista.domain.Usuario;
+import com.nossa_lista.exception.RecursoNaoEncontradoException;
+import com.nossa_lista.exception.RegraDeNegocioException;
+import com.nossa_lista.repository.ListaRepository;
+import com.nossa_lista.repository.MembroListaRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class ListaService {
+
+    private static final String ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sem 0/O/1/I/L, evita ambiguidade
+    private static final int TAMANHO_CODIGO = 8;
+    private static final int MAX_MEMBROS = 2;
+
+    private final ListaRepository listaRepository;
+    private final MembroListaRepository membroListaRepository;
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    @Transactional
+    public Lista criarLista(String nome, Usuario criador) {
+        if (membroListaRepository.existsByUsuarioId(criador.getId())) {
+            throw new RegraDeNegocioException("Você já participa de uma lista.");
+        }
+
+        Lista lista = Lista.builder()
+                .nome(nome)
+                .codigoConvite(gerarCodigoConvite())
+                .criadoPor(criador)
+                .build();
+        lista = listaRepository.save(lista);
+
+        membroListaRepository.save(MembroLista.builder()
+                .lista(lista)
+                .usuario(criador)
+                .build());
+
+        return lista;
+    }
+
+    @Transactional
+    public Lista entrarNaLista(String codigoConvite, Usuario usuario) {
+        if (membroListaRepository.existsByUsuarioId(usuario.getId())) {
+            throw new RegraDeNegocioException("Você já participa de uma lista.");
+        }
+
+        Lista lista = listaRepository.findByCodigoConvite(codigoConvite)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Código de convite inválido."));
+
+        if (membroListaRepository.countByListaId(lista.getId()) >= MAX_MEMBROS) {
+            throw new RegraDeNegocioException("Esta lista já tem o número máximo de membros.");
+        }
+
+        membroListaRepository.save(MembroLista.builder()
+                .lista(lista)
+                .usuario(usuario)
+                .build());
+
+        return lista;
+    }
+
+    @Transactional(readOnly = true)
+    public Lista buscarMinhaLista(Usuario usuario) {
+        MembroLista membro = membroListaRepository.findByUsuarioId(usuario.getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Você ainda não participa de nenhuma lista."));
+        return membro.getLista();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Usuario> listarMembros(Long listaId) {
+        return membroListaRepository.findByListaId(listaId).stream()
+                .map(MembroLista::getUsuario)
+                .toList();
+    }
+
+    /**
+     * Lança AccessDeniedException (403, via GlobalExceptionHandler) se o usuário
+     * não for membro da lista informada. Reaproveitado por MidiaService/NotaService/
+     * ComentarioService para restringir o acesso à dupla dona da lista.
+     */
+    @Transactional(readOnly = true)
+    public void verificarMembro(Long listaId, Long usuarioId) {
+        if (!membroListaRepository.existsByListaIdAndUsuarioId(listaId, usuarioId)) {
+            throw new AccessDeniedException("Você não é membro desta lista.");
+        }
+    }
+
+    private String gerarCodigoConvite() {
+        String codigo;
+        do {
+            StringBuilder sb = new StringBuilder(TAMANHO_CODIGO);
+            for (int i = 0; i < TAMANHO_CODIGO; i++) {
+                sb.append(ALFABETO_CODIGO.charAt(secureRandom.nextInt(ALFABETO_CODIGO.length())));
+            }
+            codigo = sb.toString();
+        } while (listaRepository.existsByCodigoConvite(codigo));
+        return codigo;
+    }
+}
