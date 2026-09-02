@@ -11,6 +11,7 @@ pubspec.lock
 # Android
 android/local.properties
 android/.gradle/
+android/.kotlin/
 android/gradlew
 android/gradlew.bat
 android/gradle/wrapper/gradle-wrapper.jar
