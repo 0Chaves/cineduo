@@ -65,7 +65,7 @@ public class MidiaController {
     @PatchMapping("/{id}/status")
     public MidiaResponseDTO atualizarStatus(@PathVariable Long id, @Valid @RequestBody MidiaStatusUpdateDTO dto,
                                              @AuthenticationPrincipal Usuario usuarioAtual) {
-        return paraDTO(midiaService.atualizarStatus(id, dto.status(), usuarioAtual));
+        return paraDTO(midiaService.atualizarStatus(id, dto.status(), dto.dataAssistido(), usuarioAtual));
     }
 
     @DeleteMapping("/{id}")

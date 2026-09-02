@@ -74,7 +74,7 @@ No perfil `dev`, `JWT_SECRET` tem um valor padrão só para desenvolvimento loca
 3. **Adicionar um título** — duas formas:
    - **Busca externa**: `GET /midias/buscar-externo?titulo=...&tipo=FILME|SERIE|ANIME` retorna candidatos (sem salvar nada); a pessoa escolhe um e confirma com `POST /midias/externo`, que busca os dados completos na fonte escolhida e persiste.
    - **Manual**: `POST /midias/manual`, preenchendo os campos à mão (usado quando a busca não encontra nada).
-4. **Organizar** — cada mídia tem um `status` (`FILA` → `ASSISTINDO` → `ASSISTIDO`/`DESISTIDO`), alterado via `PATCH /midias/{id}/status`. Ao marcar como `ASSISTIDO`, a data é registrada automaticamente.
+4. **Organizar** — cada mídia tem um `status` (`FILA` → `ASSISTINDO` → `ASSISTIDO`/`DESISTIDO`), alterado via `PATCH /midias/{id}/status`. Ao marcar como `ASSISTIDO`, a data é registrada automaticamente com o momento atual, mas pode ser informada manualmente (campo opcional `dataAssistido`) para o caso de estar cadastrando um título assistido em outra ocasião; datas no futuro são rejeitadas.
 5. **Avaliar e comentar** — cada membro da lista avalia individualmente de 1 a 5 (`PUT /midias/{id}/notas`, um valor por pessoa por mídia — reavaliar atualiza a nota, não duplica) e pode deixar comentários (`POST /midias/{id}/comentarios`), formando uma linha do tempo de comentários por título.
 
 Tudo que envolve uma mídia específica (ver, avaliar, comentar, apagar) só é permitido para quem é membro da lista dona daquele título — qualquer outro usuário autenticado recebe `403`.
@@ -113,7 +113,7 @@ Todas as rotas abaixo têm o prefixo `/api`. As marcadas com 🔒 exigem `Author
 | POST | `/midias/manual` | Cadastra manualmente (`tipo`, `titulo` obrigatórios; `tituloOriginal`, `sinopse`, `capaUrl`, `ano` opcionais). |
 | GET | `/midias?status=` | Lista as mídias da lista do usuário, mais recentes primeiro. `status` opcional (`FILA`, `ASSISTINDO`, `ASSISTIDO`, `DESISTIDO`) filtra por tag. |
 | GET | `/midias/{id}` | Detalhe de uma mídia, com as notas de cada membro embutidas. |
-| PATCH | `/midias/{id}/status` | Atualiza o status. Marcar como `ASSISTIDO` grava a data automaticamente; sair de `ASSISTIDO` limpa essa data. |
+| PATCH | `/midias/{id}/status` | Atualiza o status (`status` obrigatório). Marcar como `ASSISTIDO` grava a data automaticamente (momento atual) a menos que `dataAssistido` (opcional, ISO-8601) seja informado — útil para reeditar a data ou cadastrar um título assistido antes; `400` se a data informada for no futuro. Sair de `ASSISTIDO` limpa essa data. |
 | DELETE | `/midias/{id}` | Remove a mídia (e notas/comentários associados). `204` sem corpo. |
 | PUT | `/midias/{id}/notas` | Cria ou atualiza a nota (1 a 5) do usuário autenticado para essa mídia. |
 | GET | `/midias/{id}/comentarios` | Lista os comentários da mídia, em ordem cronológica. |

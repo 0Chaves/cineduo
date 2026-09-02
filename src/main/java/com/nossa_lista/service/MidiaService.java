@@ -100,10 +100,18 @@ public class MidiaService {
     }
 
     @Transactional
-    public Midia atualizarStatus(Long midiaId, StatusMidia novoStatus, Usuario usuarioAtual) {
+    public Midia atualizarStatus(Long midiaId, StatusMidia novoStatus, LocalDateTime dataAssistidoInformada, Usuario usuarioAtual) {
+        if (dataAssistidoInformada != null && dataAssistidoInformada.isAfter(LocalDateTime.now())) {
+            throw new RegraDeNegocioException("A data assistida não pode ser no futuro.");
+        }
+
         Midia midia = buscarComPermissao(midiaId, usuarioAtual);
         midia.setStatus(novoStatus);
-        midia.setDataAssistido(novoStatus == StatusMidia.ASSISTIDO ? LocalDateTime.now() : null);
+        if (novoStatus == StatusMidia.ASSISTIDO) {
+            midia.setDataAssistido(dataAssistidoInformada != null ? dataAssistidoInformada : LocalDateTime.now());
+        } else {
+            midia.setDataAssistido(null);
+        }
         return midiaRepository.save(midia);
     }
 
