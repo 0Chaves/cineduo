@@ -2,6 +2,8 @@
 
 Backend de um app para casais/duplas organizarem juntos o que querem assistir: um cria uma lista, envia um código para o parceiro entrar, e os dois adicionam filmes, séries e animes, avaliam individualmente (1 a 5) e comentam. Os dados de capa/sinopse são buscados automaticamente em fontes externas (com fallback entre elas), com opção de cadastro manual quando nada é encontrado.
 
+Cliente oficial: o app Flutter em [`../frontend`](../frontend).
+
 ## Stack
 
 - Java 21, Spring Boot 4.1 (Spring Framework 7 / Spring Security 7.1)
@@ -21,7 +23,7 @@ Backend de um app para casais/duplas organizarem juntos o que querem assistir: u
 
 ### 1. Configurar variáveis de ambiente
 
-Copie `.env.example` para `.env` na raiz do projeto e preencha:
+Copie `.env.example` para `.env` nesta pasta (`api/`) e preencha:
 
 ```
 TMDB_API_KEY=
