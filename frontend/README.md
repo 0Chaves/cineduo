@@ -46,9 +46,14 @@ rode `flutter create --platforms=ios .` dentro desta pasta.
 
 O endereço base da API está em [`lib/services/api_config.dart`](lib/services/api_config.dart)
 (`kApiBaseUrl`). O padrão (`http://10.0.2.2:8080/api`) é o endereço que o
-emulador Android usa para enxergar o `localhost` da máquina host. Para testar
-num celular físico na mesma rede, troque pelo IP local da máquina
-(ex: `http://192.168.x.x:8080/api`); para um backend implantado, pela URL real.
+emulador Android usa para enxergar o `localhost` da máquina host. Para outro
+destino (celular físico na mesma rede, ou a API já implantada em produção),
+não precisa editar o arquivo — passe `--dart-define` na hora do build:
+
+```bash
+flutter run --dart-define=API_BASE_URL=http://192.168.x.x:8080/api
+flutter build apk --release --dart-define=API_BASE_URL=https://seu-dominio.com/api
+```
 
 ### Gerar um APK
 

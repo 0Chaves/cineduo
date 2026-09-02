@@ -63,9 +63,15 @@ Ative com `-Dspring-boot.run.profiles=producao` (ou `SPRING_PROFILES_ACTIVE=prod
 |---|---|---|
 | `JWT_SECRET` | Sim (sem fallback — o boot falha se faltar) | Segredo HMAC usado para assinar/validar os tokens JWT |
 | `DB_PASSWORD` | Sim | Senha do PostgreSQL |
+| `DB_HOST` | Não (default `localhost`) | Host do PostgreSQL — no docker-compose da raiz é injetado como `db` |
+| `DB_PORT` | Não (default `5432`) | Porta do PostgreSQL |
+| `DB_NAME` | Não (default `listadb`) | Nome do banco |
+| `DB_USER` | Não (default `postgres`) | Usuário do PostgreSQL |
 | `TMDB_API_KEY` | Não | Chave da API do TMDB (v3) |
 | `TMDB_API_READ_ACCESS_TOKEN` | Não | Token de leitura v4 do TMDB (guardado para uso futuro — hoje o provedor usa só `TMDB_API_KEY`) |
 | `OMDB_API_KEY` | Não | Chave da API do OMDb |
+
+Para subir a API + PostgreSQL + HTTPS de uma vez (produção), use o [docker-compose.yml](../docker-compose.yml) na raiz do repositório.
 
 No perfil `dev`, `JWT_SECRET` tem um valor padrão só para desenvolvimento local — nunca use esse fallback fora do `dev`.
 

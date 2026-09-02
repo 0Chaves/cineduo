@@ -1,1 +1,4 @@
 .claude/
+
+# Segredos de deploy (docker compose lê ".env" na raiz) - use .env.production.example como modelo.
+/.env

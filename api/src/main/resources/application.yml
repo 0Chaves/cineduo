@@ -74,9 +74,10 @@ spring:
       on-profile: producao
 
   datasource:
-    # Ajuste o IP, porta e nome do banco quando estiver na Oracle/VPS
-    url: jdbc:postgresql://localhost:5432/listadb
-    username: postgres
+    # DB_HOST/DB_PORT/DB_NAME/DB_USER têm defaults para rodar fora do Docker
+    # (Postgres local); no docker-compose, DB_HOST=db é injetado automaticamente.
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:listadb}
+    username: ${DB_USER:postgres}
     password: ${DB_PASSWORD}
 
   jpa:

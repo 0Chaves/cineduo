@@ -18,3 +18,14 @@ Monorepo com dois projetos:
 
 - **API**: Java 21, Spring Boot 4.1, Spring Security (JWT), Spring Data JPA + Flyway, H2 (dev) / PostgreSQL (produção).
 - **App**: Flutter/Dart, `provider` para estado, `flutter_secure_storage` para o token de sessão.
+
+## Deploy
+
+`docker-compose.yml` na raiz sobe API + PostgreSQL + Caddy (proxy reverso com HTTPS automático via Let's Encrypt) em uma VM:
+
+```bash
+cp .env.production.example .env   # preencha DOMAIN, DB_PASSWORD, JWT_SECRET, etc.
+docker compose up -d --build
+```
+
+O app Flutter não roda nessa VM — é compilado (`flutter build apk`) e instalado direto nos celulares, apontando para o domínio configurado (veja "Apontar para a API" em [frontend/README.md](frontend/README.md)).
