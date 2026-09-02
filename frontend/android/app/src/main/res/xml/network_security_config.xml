@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Libera HTTP puro (sem TLS) só para 10.0.2.2, o endereço que o emulador
+     Android usa para enxergar o localhost da máquina host, onde roda a API
+     em desenvolvimento. Quando o backend for para um domínio HTTPS real,
+     essa exceção deixa de ser necessária. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

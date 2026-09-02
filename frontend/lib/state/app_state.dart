@@ -1,0 +1,355 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/api_exception.dart';
+import '../models/lista.dart';
+import '../models/midia.dart';
+import '../models/usuario.dart';
+import '../services/api_client.dart';
+import '../services/auth_service.dart';
+import '../services/lista_service.dart';
+import '../services/midia_service.dart';
+import '../services/token_storage.dart';
+
+enum ActiveTab { inicio, filas, historias, perfil }
+
+/// Tema visual do app (equivalente ao ThemeMode do Flutter, renomeado para
+/// não colidir com o ThemeMode nativo).
+enum AppThemeMode { noir, blush }
+
+enum SortOption { alphabetical, recentWatched, highestRating, recentlyAdded }
+
+const _kThemeKey = 'cineduo_theme';
+
+/// Estado global do app, agora apoiado na API Nossa Lista em vez de dados
+/// locais/mock. Continua um único ChangeNotifier via `provider` — não há
+/// necessidade de uma arquitetura maior para o tamanho deste app.
+class AppState extends ChangeNotifier {
+  final TokenStorage _tokenStorage = TokenStorage();
+  late final ApiClient _api = ApiClient(_tokenStorage);
+  late final AuthService _authService = AuthService(_api);
+  late final ListaService _listaService = ListaService(_api);
+  late final MidiaService _midiaService = MidiaService(_api);
+
+  Usuario? _usuarioAtual;
+  Lista? _minhaLista;
+  List<Midia> _midias = [];
+
+  bool _isBootstrapping = true;
+  bool _isLoading = false;
+  String? _erro;
+
+  AppThemeMode _themeMode = AppThemeMode.noir;
+  ActiveTab _activeTab = ActiveTab.inicio;
+  String _searchQuery = '';
+  String? _selectedLetter;
+  StatusMidia? _statusFilter;
+  SortOption _sortBy = SortOption.alphabetical;
+
+  SharedPreferences? _prefs;
+
+  Usuario? get usuarioAtual => _usuarioAtual;
+  Lista? get minhaLista => _minhaLista;
+  List<Midia> get midias => List.unmodifiable(_midias);
+  bool get isBootstrapping => _isBootstrapping;
+  bool get isLoading => _isLoading;
+  String? get erro => _erro;
+  AppThemeMode get themeMode => _themeMode;
+  ActiveTab get activeTab => _activeTab;
+  String get searchQuery => _searchQuery;
+  String? get selectedLetter => _selectedLetter;
+  StatusMidia? get statusFilter => _statusFilter;
+  SortOption get sortBy => _sortBy;
+
+  AppState() {
+    _bootstrap();
+  }
+
+  Future<void> _bootstrap() async {
+    _prefs = await SharedPreferences.getInstance();
+    final themeStr = _prefs?.getString(_kThemeKey);
+    _themeMode = themeStr == 'blush' ? AppThemeMode.blush : AppThemeMode.noir;
+
+    final token = await _tokenStorage.read();
+    if (token != null) {
+      try {
+        _usuarioAtual = await _authService.obterMe();
+        _minhaLista = await _listaService.minha();
+        if (_minhaLista != null) {
+          await _carregarMidiasSilenciosamente();
+        }
+      } on ApiException {
+        // Servidor confirmou que o token é inválido/expirado.
+        await _tokenStorage.clear();
+        _usuarioAtual = null;
+      } catch (_) {
+        // Falha de rede/conexão (ex: a API ainda não subiu, ou está fora do
+        // ar) - não é o mesmo que um token inválido, então não apagamos o
+        // token guardado. Sem isso, qualquer erro aqui além de ApiException
+        // travava _isBootstrapping em true para sempre (loading infinito).
+        _usuarioAtual = null;
+      }
+    }
+
+    _isBootstrapping = false;
+    notifyListeners();
+  }
+
+  Future<T?> _executar<T>(Future<T> Function() acao) async {
+    _isLoading = true;
+    _erro = null;
+    notifyListeners();
+    try {
+      final resultado = await acao();
+      return resultado;
+    } on ApiException catch (e) {
+      _erro = e.mensagem;
+      return null;
+    } catch (_) {
+      // Falha de rede (backend fora do ar, timeout, etc.) - sem isso, o erro
+      // escapava sem tratamento e a ação falhava silenciosamente, sem avisar
+      // o usuário (o `finally` abaixo sempre roda, então isLoading não travava,
+      // mas nada aparecia na tela explicando o que aconteceu).
+      _erro = 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
+      return null;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // ---- Auth ----
+
+  Future<bool> login({required String email, required String password}) async {
+    final resultado = await _executar(() => _authService.login(email: email, password: password));
+    if (resultado == null) return false;
+    await _tokenStorage.write(resultado.token);
+    _usuarioAtual = resultado.usuario;
+    try {
+      _minhaLista = await _listaService.minha();
+      if (_minhaLista != null) await _carregarMidiasSilenciosamente();
+    } catch (_) {
+      // 404 (sem lista ainda) ou qualquer outra falha aqui não deve impedir
+      // o login de ter sucesso - o usuário só cai na tela de conectar lista.
+      _minhaLista = null;
+    }
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> registrar({required String nome, required String email, required String password}) async {
+    final resultado = await _executar(() => _authService.registrar(nome: nome, email: email, password: password));
+    if (resultado == null) return false;
+    await _tokenStorage.write(resultado.token);
+    _usuarioAtual = resultado.usuario;
+    _minhaLista = null;
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> logout() async {
+    await _tokenStorage.clear();
+    _usuarioAtual = null;
+    _minhaLista = null;
+    _midias = [];
+    _aguardandoConfirmacaoConvite = false;
+    notifyListeners();
+  }
+
+  // ---- Lista ----
+
+  /// Ao criar uma lista, ficamos com o código de convite pra mostrar antes de
+  /// ir pra home - por isso `minhaLista` já vem preenchido mas
+  /// `aguardandoConfirmacaoConvite` continua true até o usuário confirmar que
+  /// já viu/copiou o código (ver ConnectListScreen e confirmarConvite()).
+  bool _aguardandoConfirmacaoConvite = false;
+  bool get aguardandoConfirmacaoConvite => _aguardandoConfirmacaoConvite;
+
+  Future<bool> criarLista(String nome) async {
+    final lista = await _executar(() => _listaService.criar(nome));
+    if (lista == null) return false;
+    _minhaLista = lista;
+    _aguardandoConfirmacaoConvite = true;
+    notifyListeners();
+    return true;
+  }
+
+  void confirmarConvite() {
+    _aguardandoConfirmacaoConvite = false;
+    notifyListeners();
+  }
+
+  Future<bool> entrarNaLista(String codigoConvite) async {
+    final lista = await _executar(() => _listaService.entrar(codigoConvite));
+    if (lista == null) return false;
+    _minhaLista = lista;
+    await _carregarMidiasSilenciosamente();
+    notifyListeners();
+    return true;
+  }
+
+  // ---- Mídias ----
+
+  Future<void> _carregarMidiasSilenciosamente() async {
+    try {
+      _midias = await _midiaService.listar();
+    } catch (_) {
+      _midias = [];
+    }
+  }
+
+  Future<void> carregarMidias() async {
+    final resultado = await _executar(() => _midiaService.listar());
+    if (resultado != null) _midias = resultado;
+  }
+
+  Future<List<ResultadoBuscaCatalogo>?> buscarExterno({required String titulo, required TipoMidia tipo}) {
+    return _executar(() => _midiaService.buscarExterno(titulo: titulo, tipo: tipo));
+  }
+
+  Future<bool> adicionarMidiaExterna({required OrigemMidia origem, required String idExterno, required TipoMidia tipo}) async {
+    final midia = await _executar(() => _midiaService.adicionarExterno(origem: origem, idExterno: idExterno, tipo: tipo));
+    if (midia == null) return false;
+    _midias = [midia, ..._midias];
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> adicionarMidiaManual({
+    required TipoMidia tipo,
+    required String titulo,
+    String? tituloOriginal,
+    String? sinopse,
+    String? capaUrl,
+    int? ano,
+  }) async {
+    final midia = await _executar(() => _midiaService.adicionarManual(
+          tipo: tipo,
+          titulo: titulo,
+          tituloOriginal: tituloOriginal,
+          sinopse: sinopse,
+          capaUrl: capaUrl,
+          ano: ano,
+        ));
+    if (midia == null) return false;
+    _midias = [midia, ..._midias];
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> atualizarStatusMidia(int id, StatusMidia status, {DateTime? dataAssistido}) async {
+    final atualizada = await _executar(() => _midiaService.atualizarStatus(id, status, dataAssistido: dataAssistido));
+    if (atualizada == null) return false;
+    _midias = _midias.map((m) => m.id == id ? atualizada : m).toList();
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> removerMidia(int id) async {
+    final ok = await _executar(() async {
+      await _midiaService.remover(id);
+      return true;
+    });
+    if (ok != true) return false;
+    _midias = _midias.where((m) => m.id != id).toList();
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> avaliarMidia(int id, int nota) async {
+    final novaNota = await _executar(() => _midiaService.avaliar(id, nota));
+    if (novaNota == null) return false;
+    _midias = _midias.map((m) {
+      if (m.id != id) return m;
+      final outrasNotas = m.notas.where((n) => n.usuario.id != novaNota.usuario.id).toList();
+      return m.copyWith(notas: [...outrasNotas, novaNota]);
+    }).toList();
+    notifyListeners();
+    return true;
+  }
+
+  Future<List<Comentario>?> listarComentarios(int id) => _executar(() => _midiaService.listarComentarios(id));
+
+  Future<Comentario?> adicionarComentario(int id, String texto) => _executar(() => _midiaService.adicionarComentario(id, texto));
+
+  Future<bool> removerComentario(int id, int comentarioId) async {
+    final ok = await _executar(() async {
+      await _midiaService.removerComentario(id, comentarioId);
+      return true;
+    });
+    return ok == true;
+  }
+
+  // ---- Tema (preferência local pura, sem relação com a API) ----
+
+  Future<void> toggleTheme() async {
+    _themeMode = _themeMode == AppThemeMode.noir ? AppThemeMode.blush : AppThemeMode.noir;
+    await _prefs?.setString(_kThemeKey, _themeMode == AppThemeMode.blush ? 'blush' : 'noir');
+    notifyListeners();
+  }
+
+  // ---- Navegação / filtros (estado de UI pura) ----
+
+  void setActiveTab(ActiveTab tab) {
+    _activeTab = tab;
+    notifyListeners();
+  }
+
+  void setSearchQuery(String query) {
+    _searchQuery = query;
+    notifyListeners();
+  }
+
+  void setSelectedLetter(String? letter) {
+    _selectedLetter = letter;
+    notifyListeners();
+  }
+
+  void setStatusFilter(StatusMidia? status) {
+    _statusFilter = status;
+    notifyListeners();
+  }
+
+  void setSortBy(SortOption sort) {
+    _sortBy = sort;
+    notifyListeners();
+  }
+
+  // ---- Dados derivados ----
+
+  Map<StatusMidia, int> get totalCounts => {
+        for (final status in StatusMidia.values) status: _midias.where((m) => m.status == status).length,
+      };
+
+  List<Midia> get filteredMidias {
+    var resultado = _midias.where((midia) {
+      if (_activeTab == ActiveTab.filas && midia.status != StatusMidia.fila) return false;
+      if (_statusFilter != null && midia.status != _statusFilter) return false;
+      if (_selectedLetter != null) {
+        final primeiraLetra = midia.titulo.trim().isNotEmpty ? midia.titulo.trim()[0].toUpperCase() : '';
+        if (primeiraLetra != _selectedLetter) return false;
+      }
+      if (_searchQuery.trim().isNotEmpty) {
+        if (!midia.titulo.toLowerCase().contains(_searchQuery.toLowerCase())) return false;
+      }
+      return true;
+    }).toList();
+
+    resultado.sort((a, b) {
+      switch (_sortBy) {
+        case SortOption.alphabetical:
+          return a.titulo.compareTo(b.titulo);
+        case SortOption.highestRating:
+          final notaA = _usuarioAtual != null ? a.notaDe(_usuarioAtual!.id)?.nota ?? -1 : -1;
+          final notaB = _usuarioAtual != null ? b.notaDe(_usuarioAtual!.id)?.nota ?? -1 : -1;
+          return notaB.compareTo(notaA);
+        case SortOption.recentWatched:
+          return (b.dataAssistido ?? '').compareTo(a.dataAssistido ?? '');
+        case SortOption.recentlyAdded:
+          return b.criadoEm.compareTo(a.criadoEm);
+      }
+    });
+
+    return resultado;
+  }
+}
