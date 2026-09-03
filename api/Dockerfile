@@ -6,7 +6,9 @@ WORKDIR /build
 # camada entre builds enquanto o código-fonte muda mas o pom.xml não.
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN ./mvnw -B dependency:go-offline
+# O bit de execução do mvnw às vezes não sobrevive ao checkout no Windows;
+# garante aqui independente do que o git trouxe.
+RUN chmod +x mvnw && ./mvnw -B dependency:go-offline
 
 COPY src ./src
 RUN ./mvnw -B clean package -DskipTests
