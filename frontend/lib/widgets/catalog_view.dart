@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../models/midia.dart';
-import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import 'midia_card.dart';
 
 class CatalogView extends StatelessWidget {
   final AppColors colors;
-  final ActiveTab activeTab;
   final List<Midia> filteredMidias;
   final String? selectedLetter;
   final String searchQuery;
@@ -19,7 +17,6 @@ class CatalogView extends StatelessWidget {
   const CatalogView({
     super.key,
     required this.colors,
-    required this.activeTab,
     required this.filteredMidias,
     required this.selectedLetter,
     required this.searchQuery,
@@ -44,7 +41,7 @@ class CatalogView extends StatelessWidget {
                 Row(
                   children: [
                     Text(
-                      activeTab == ActiveTab.filas ? 'Nossa Fila' : 'Catálogo da Dupla',
+                      'Catálogo da Dupla',
                       style: AppText.body(color: colors.textSecondary, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.5),
                     ),
                     const SizedBox(width: 6),

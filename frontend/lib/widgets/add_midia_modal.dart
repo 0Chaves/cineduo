@@ -103,11 +103,36 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
     final ok = await widget.onAdicionarExterno(origem: r.origem, idExterno: r.idExterno, tipo: r.tipo);
     if (!mounted) return;
     setState(() => _adicionando = false);
-    if (ok) {
-      Navigator.of(context).pop();
-    } else {
-      _mostrarErro();
-    }
+    if (!ok) _mostrarErro();
+  }
+
+  Future<void> _confirmarRemoverResultado(Midia midia) async {
+    final colors = widget.colors;
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.surface,
+        title: Text('Remover título?', style: AppText.display(color: colors.textPrimary, fontSize: 16)),
+        content: Text('Deseja remover "${midia.titulo}" da lista?',
+            style: AppText.body(color: colors.textSecondary, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('Cancelar', style: AppText.body(color: colors.textMuted, fontSize: 13)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('Remover', style: AppText.body(color: colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true || !mounted) return;
+    setState(() => _adicionando = true);
+    final ok = await context.read<AppState>().removerMidia(midia.id);
+    if (!mounted) return;
+    setState(() => _adicionando = false);
+    if (!ok) _mostrarErro();
   }
 
   void _mostrarErro() {
@@ -256,6 +281,7 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
 
   Widget _buildBusca(ScrollController scrollController) {
     final colors = widget.colors;
+    final midiasNaLista = context.watch<AppState>().midias;
     return ListView(
       controller: scrollController,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -331,6 +357,13 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
           ),
         if (_resultados != null)
           ..._resultados!.map((r) {
+            Midia? existente;
+            for (final m in midiasNaLista) {
+              if (m.origem == r.origem && m.idExterno == r.idExterno) {
+                existente = m;
+                break;
+              }
+            }
             return Container(
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(10),
@@ -357,13 +390,17 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
                     ),
                   ),
                   InkWell(
-                    onTap: _adicionando ? null : () => _escolherResultado(r),
+                    onTap: _adicionando
+                        ? null
+                        : existente != null
+                            ? () => _confirmarRemoverResultado(existente!)
+                            : () => _escolherResultado(r),
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       width: 36,
                       height: 36,
-                      decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
-                      child: const Icon(Icons.add, color: Colors.white, size: 18),
+                      decoration: BoxDecoration(color: existente != null ? Colors.green : colors.accent, shape: BoxShape.circle),
+                      child: Icon(existente != null ? Icons.check : Icons.add, color: Colors.white, size: 18),
                     ),
                   ),
                 ],

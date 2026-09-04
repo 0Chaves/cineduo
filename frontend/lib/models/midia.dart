@@ -122,6 +122,7 @@ class Midia {
   final StatusMidia status;
   final String? dataAssistido;
   final OrigemMidia origem;
+  final String? idExterno;
   final Usuario adicionadoPor;
   final List<Nota> notas;
   final String criadoEm;
@@ -137,6 +138,7 @@ class Midia {
     required this.status,
     this.dataAssistido,
     required this.origem,
+    this.idExterno,
     required this.adicionadoPor,
     required this.notas,
     required this.criadoEm,
@@ -154,6 +156,7 @@ class Midia {
       status: statusMidiaFromApi(json['status'] as String?),
       dataAssistido: json['dataAssistido'] as String?,
       origem: origemMidiaFromApi(json['origem'] as String?),
+      idExterno: json['idExterno'] as String?,
       adicionadoPor: Usuario.fromJson(json['adicionadoPor'] as Map<String, dynamic>),
       notas: (json['notas'] as List<dynamic>? ?? []).map((e) => Nota.fromJson(e as Map<String, dynamic>)).toList(),
       criadoEm: json['criadoEm'] as String? ?? '',
@@ -180,6 +183,7 @@ class Midia {
       status: status ?? this.status,
       dataAssistido: clearDataAssistido ? null : (dataAssistido ?? this.dataAssistido),
       origem: origem,
+      idExterno: idExterno,
       adicionadoPor: adicionadoPor,
       notas: notas ?? this.notas,
       criadoEm: criadoEm,

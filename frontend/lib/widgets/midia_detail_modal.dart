@@ -83,6 +83,32 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
     setState(() => _comentarios = _comentarios?.where((c) => c.id != comentario.id).toList());
   }
 
+  void _confirmarRemoverComentario(Comentario comentario) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: widget.colors.surface,
+        title: Text('Excluir comentário?', style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
+        content: Text('Essa ação não pode ser desfeita.',
+            style: AppText.body(color: widget.colors.textSecondary, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text('Cancelar', style: AppText.body(color: widget.colors.textMuted, fontSize: 13)),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _removerComentario(comentario);
+            },
+            child: Text('Excluir',
+                style: AppText.body(color: widget.colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _confirmarRemover(Midia midia) {
     showDialog(
       context: context,
@@ -415,7 +441,7 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
               if (isMeu)
                 IconButton(
                   icon: Icon(Icons.close, size: 14, color: colors.textMuted),
-                  onPressed: () => _removerComentario(comentario),
+                  onPressed: () => _confirmarRemoverComentario(comentario),
                 ),
             ],
           ),

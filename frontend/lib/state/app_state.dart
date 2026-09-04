@@ -11,7 +11,7 @@ import '../services/lista_service.dart';
 import '../services/midia_service.dart';
 import '../services/token_storage.dart';
 
-enum ActiveTab { inicio, filas, historias, perfil }
+enum ActiveTab { inicio, historias, perfil }
 
 /// Tema visual do app (equivalente ao ThemeMode do Flutter, renomeado para
 /// não colidir com o ThemeMode nativo).
@@ -323,7 +323,6 @@ class AppState extends ChangeNotifier {
 
   List<Midia> get filteredMidias {
     var resultado = _midias.where((midia) {
-      if (_activeTab == ActiveTab.filas && midia.status != StatusMidia.fila) return false;
       if (_statusFilter != null && midia.status != _statusFilter) return false;
       if (_selectedLetter != null) {
         final primeiraLetra = midia.titulo.trim().isNotEmpty ? midia.titulo.trim()[0].toUpperCase() : '';

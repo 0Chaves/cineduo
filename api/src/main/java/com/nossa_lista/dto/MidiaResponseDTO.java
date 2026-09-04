@@ -20,6 +20,7 @@ public record MidiaResponseDTO(
         StatusMidia status,
         LocalDateTime dataAssistido,
         OrigemMidia origem,
+        String idExterno,
         UsuarioResponseDTO adicionadoPor,
         List<NotaResponseDTO> notas,
         LocalDateTime criadoEm
@@ -36,6 +37,7 @@ public record MidiaResponseDTO(
                 midia.getStatus(),
                 midia.getDataAssistido(),
                 midia.getOrigem(),
+                midia.getIdExterno(),
                 UsuarioResponseDTO.from(midia.getAdicionadoPor()),
                 notas.stream().map(NotaResponseDTO::from).toList(),
                 midia.getCriadoEm()

@@ -106,10 +106,8 @@ class _HomeShellState extends State<HomeShell> {
           onLogout: () => context.read<AppState>().logout(),
         );
       case ActiveTab.inicio:
-      case ActiveTab.filas:
         return CatalogView(
           colors: colors,
-          activeTab: app.activeTab,
           filteredMidias: app.filteredMidias,
           selectedLetter: app.selectedLetter,
           searchQuery: app.searchQuery,
