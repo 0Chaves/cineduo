@@ -1,3 +1,8 @@
 {$DOMAIN} {
-	reverse_proxy api:8080
+	# flush_interval -1 desativa o buffer do proxy para respostas em streaming
+	# (necessário para o endpoint SSE /listas/eventos entregar os eventos
+	# em tempo real, em vez de só quando o buffer enche).
+	reverse_proxy api:8080 {
+		flush_interval -1
+	}
 }

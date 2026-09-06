@@ -28,6 +28,7 @@ public class MidiaService {
     private final NotaRepository notaRepository;
     private final ListaService listaService;
     private final CatalogoService catalogoService;
+    private final ListaEventBroker listaEventBroker;
 
     @Transactional(readOnly = true)
     public List<Midia> listarDaMinhaLista(StatusMidia filtro, Usuario usuarioAtual) {
@@ -77,7 +78,9 @@ public class MidiaService {
                 .adicionadoPor(usuarioAtual)
                 .build();
 
-        return midiaRepository.save(midia);
+        midia = midiaRepository.save(midia);
+        listaEventBroker.midiaAtualizada(lista.getId());
+        return midia;
     }
 
     @Transactional
@@ -96,7 +99,9 @@ public class MidiaService {
                 .adicionadoPor(usuarioAtual)
                 .build();
 
-        return midiaRepository.save(midia);
+        midia = midiaRepository.save(midia);
+        listaEventBroker.midiaAtualizada(lista.getId());
+        return midia;
     }
 
     @Transactional
@@ -112,12 +117,16 @@ public class MidiaService {
         } else {
             midia.setDataAssistido(null);
         }
-        return midiaRepository.save(midia);
+        midia = midiaRepository.save(midia);
+        listaEventBroker.midiaAtualizada(midia.getLista().getId());
+        return midia;
     }
 
     @Transactional
     public void remover(Long midiaId, Usuario usuarioAtual) {
         Midia midia = buscarComPermissao(midiaId, usuarioAtual);
+        Long listaId = midia.getLista().getId();
         midiaRepository.delete(midia);
+        listaEventBroker.midiaAtualizada(listaId);
     }
 }

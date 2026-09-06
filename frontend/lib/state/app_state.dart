@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,6 +9,7 @@ import '../models/midia.dart';
 import '../models/usuario.dart';
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
+import '../services/lista_evento_service.dart';
 import '../services/lista_service.dart';
 import '../services/midia_service.dart';
 import '../services/token_storage.dart';
@@ -30,6 +33,15 @@ class AppState extends ChangeNotifier {
   late final AuthService _authService = AuthService(_api);
   late final ListaService _listaService = ListaService(_api);
   late final MidiaService _midiaService = MidiaService(_api);
+  late final ListaEventoService _eventoService = ListaEventoService(_tokenStorage);
+  StreamSubscription<ListaEvento>? _eventoSubscription;
+
+  /// Emite o id da mídia sempre que um comentário dela é adicionado ou
+  /// removido por qualquer membro da lista - o modal de detalhes (que carrega
+  /// os comentários por fora deste estado, sob demanda) escuta isso pra se
+  /// atualizar em tempo real sem precisar fechar e reabrir.
+  final _comentariosAtualizadosController = StreamController<int>.broadcast();
+  Stream<int> get comentariosAtualizados => _comentariosAtualizadosController.stream;
 
   Usuario? _usuarioAtual;
   Lista? _minhaLista;
@@ -65,6 +77,36 @@ class AppState extends ChangeNotifier {
     _bootstrap();
   }
 
+  @override
+  void dispose() {
+    _desconectarEventos();
+    _comentariosAtualizadosController.close();
+    super.dispose();
+  }
+
+  void _conectarEventos() {
+    _eventoSubscription ??= _eventoService.eventos.listen((evento) {
+      switch (evento.tipo) {
+        case 'midia-atualizada':
+          _atualizarMidiasEmTempoReal();
+        case 'comentario-atualizado':
+          if (evento.midiaId != null) _comentariosAtualizadosController.add(evento.midiaId!);
+      }
+    });
+    _eventoService.conectar();
+  }
+
+  Future<void> _atualizarMidiasEmTempoReal() async {
+    await _carregarMidiasSilenciosamente();
+    notifyListeners();
+  }
+
+  void _desconectarEventos() {
+    _eventoSubscription?.cancel();
+    _eventoSubscription = null;
+    _eventoService.desconectar();
+  }
+
   Future<void> _bootstrap() async {
     _prefs = await SharedPreferences.getInstance();
     final themeStr = _prefs?.getString(_kThemeKey);
@@ -77,6 +119,7 @@ class AppState extends ChangeNotifier {
         _minhaLista = await _listaService.minha();
         if (_minhaLista != null) {
           await _carregarMidiasSilenciosamente();
+          _conectarEventos();
         }
       } on ApiException {
         // Servidor confirmou que o token é inválido/expirado.
@@ -127,7 +170,10 @@ class AppState extends ChangeNotifier {
     _usuarioAtual = resultado.usuario;
     try {
       _minhaLista = await _listaService.minha();
-      if (_minhaLista != null) await _carregarMidiasSilenciosamente();
+      if (_minhaLista != null) {
+        await _carregarMidiasSilenciosamente();
+        _conectarEventos();
+      }
     } catch (_) {
       // 404 (sem lista ainda) ou qualquer outra falha aqui não deve impedir
       // o login de ter sucesso - o usuário só cai na tela de conectar lista.
@@ -148,6 +194,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _desconectarEventos();
     await _tokenStorage.clear();
     _usuarioAtual = null;
     _minhaLista = null;
@@ -170,6 +217,7 @@ class AppState extends ChangeNotifier {
     if (lista == null) return false;
     _minhaLista = lista;
     _aguardandoConfirmacaoConvite = true;
+    _conectarEventos();
     notifyListeners();
     return true;
   }
@@ -183,6 +231,7 @@ class AppState extends ChangeNotifier {
     final lista = await _executar(() => _listaService.entrar(codigoConvite));
     if (lista == null) return false;
     _minhaLista = lista;
+    _conectarEventos();
     await _carregarMidiasSilenciosamente();
     notifyListeners();
     return true;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -37,6 +39,7 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
   bool _enviandoComentario = false;
   bool _sinopseExpandida = false;
   final _comentarioController = TextEditingController();
+  StreamSubscription<int>? _comentariosAtualizadosSubscription;
 
   @override
   void initState() {
@@ -45,10 +48,18 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
     // notifyListeners() ainda durante a fase de build deste modal (initState
     // roda no meio do build), o que o Flutter proíbe.
     WidgetsBinding.instance.addPostFrameCallback((_) => _carregarComentarios());
+
+    // Enquanto o modal está aberto, um comentário adicionado/removido pelo
+    // outro membro da lista chega aqui em tempo real via SSE - sem isso só
+    // apareceria depois de fechar e reabrir o modal.
+    _comentariosAtualizadosSubscription = context.read<AppState>().comentariosAtualizados.listen((midiaId) {
+      if (midiaId == widget.midiaId) _carregarComentarios();
+    });
   }
 
   @override
   void dispose() {
+    _comentariosAtualizadosSubscription?.cancel();
     _comentarioController.dispose();
     super.dispose();
   }

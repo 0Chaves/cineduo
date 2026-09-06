@@ -18,6 +18,7 @@ public class ComentarioService {
 
     private final ComentarioRepository comentarioRepository;
     private final MidiaService midiaService;
+    private final ListaEventBroker listaEventBroker;
 
     @Transactional(readOnly = true)
     public List<Comentario> listar(Long midiaId, Usuario usuarioAtual) {
@@ -35,12 +36,14 @@ public class ComentarioService {
                 .texto(texto)
                 .build();
 
-        return comentarioRepository.save(comentario);
+        comentario = comentarioRepository.save(comentario);
+        listaEventBroker.comentarioAtualizado(midia.getLista().getId(), midiaId);
+        return comentario;
     }
 
     @Transactional
     public void remover(Long midiaId, Long comentarioId, Usuario usuarioAtual) {
-        midiaService.buscarComPermissao(midiaId, usuarioAtual);
+        Midia midia = midiaService.buscarComPermissao(midiaId, usuarioAtual);
 
         Comentario comentario = comentarioRepository.findById(comentarioId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Comentário não encontrado."));
@@ -50,5 +53,6 @@ public class ComentarioService {
         }
 
         comentarioRepository.delete(comentario);
+        listaEventBroker.comentarioAtualizado(midia.getLista().getId(), midiaId);
     }
 }

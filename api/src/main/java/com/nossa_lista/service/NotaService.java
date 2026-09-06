@@ -14,6 +14,7 @@ public class NotaService {
 
     private final NotaRepository notaRepository;
     private final MidiaService midiaService;
+    private final ListaEventBroker listaEventBroker;
 
     @Transactional
     public Nota avaliar(Long midiaId, int valor, Usuario usuarioAtual) {
@@ -23,6 +24,8 @@ public class NotaService {
                 .orElseGet(() -> Nota.builder().midia(midia).usuario(usuarioAtual).build());
 
         nota.setNota(valor);
-        return notaRepository.save(nota);
+        nota = notaRepository.save(nota);
+        listaEventBroker.midiaAtualizada(midia.getLista().getId());
+        return nota;
     }
 }
