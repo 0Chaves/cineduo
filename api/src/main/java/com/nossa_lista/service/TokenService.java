@@ -9,13 +9,20 @@ import com.nossa_lista.exception.TokenInvalidoException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.HexFormat;
 
 @Service
 public class TokenService {
 
     private static final String ISSUER = "nossa-lista-api";
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     @Value("${api.security.token.secret}")
     private String secret;
@@ -26,11 +33,41 @@ public class TokenService {
             return JWT.create()
                     .withIssuer(ISSUER)
                     .withSubject(usuario.getUsername()) // email, ver Usuario#getUsername
-                    .withExpiresAt(dataExpiracao())
+                    .withExpiresAt(dataExpiracaoAcesso())
                     .sign(algorithm);
         } catch (JWTCreationException exception) {
             throw new RuntimeException("Erro ao gerar token", exception);
         }
+    }
+
+    /**
+     * Valor bruto (não hasheado) de um refresh token: alta entropia e opaco
+     * (não é um JWT, não carrega claims) - serve só como chave de busca para
+     * a linha correspondente em refresh_tokens.
+     */
+    public String gerarRefreshTokenBruto() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    /**
+     * SHA-256 simples (sem sal/custo, diferente do hash de senha): o valor de
+     * entrada já é um token de 256 bits gerado por SecureRandom, não uma
+     * senha de baixa entropia escolhida por humano, então não há superfície
+     * de força bruta a se defender aqui.
+     */
+    public String hash(String valorBruto) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(valorBruto.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 indisponível", exception);
+        }
+    }
+
+    public Instant dataExpiracaoRefresh() {
+        return Instant.now().plus(30, ChronoUnit.DAYS);
     }
 
     /**
@@ -50,7 +87,12 @@ public class TokenService {
         }
     }
 
-    private Instant dataExpiracao() {
-        return Instant.now().plus(24, ChronoUnit.HOURS);
+    /**
+     * Curta de propósito - a sessão longa agora vem do refresh token (30
+     * dias, rotacionado a cada uso); o access token só precisa viver o
+     * suficiente para não forçar uma renovação a cada requisição.
+     */
+    private Instant dataExpiracaoAcesso() {
+        return Instant.now().plus(1, ChronoUnit.HOURS);
     }
 }

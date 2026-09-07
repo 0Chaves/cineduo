@@ -26,6 +26,11 @@ class ListaEventoService {
   final TokenStorage _tokenStorage;
   ListaEventoService(this._tokenStorage);
 
+  /// Chamado quando a conexão SSE volta com 401 (token de acesso expirado) -
+  /// tenta renovar a sessão; se conseguir, a conexão é reaberta com o token
+  /// novo. Setado pelo AppState, mesma função usada pelo ApiClient.
+  Future<bool> Function()? aoTokenExpirado;
+
   final _controller = StreamController<ListaEvento>.broadcast();
   Stream<ListaEvento> get eventos => _controller.stream;
 
@@ -54,10 +59,16 @@ class ListaEventoService {
       final response = await client.send(request);
 
       if (response.statusCode == 401) {
-        // Token inválido/expirado - reconectar sem um login novo falharia do
-        // mesmo jeito, então paramos até `conectar()` ser chamado de novo.
-        _encerrado = true;
         _fecharConexaoAtual();
+        // Tenta renovar a sessão antes de desistir - sem isso, a conexão em
+        // tempo real morria de vez a cada expiração do token de acesso e só
+        // voltava se o usuário fechasse e reabrisse o app.
+        final renovou = aoTokenExpirado != null && await aoTokenExpirado!();
+        if (renovou && !_encerrado) {
+          _abrirConexao();
+        } else {
+          _encerrado = true;
+        }
         return;
       }
       if (response.statusCode != 200) {

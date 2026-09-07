@@ -4,6 +4,7 @@ import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.AuthResponseDTO;
 import com.nossa_lista.dto.CadastroRequestDTO;
 import com.nossa_lista.dto.LoginRequestDTO;
+import com.nossa_lista.dto.RefreshRequestDTO;
 import com.nossa_lista.dto.UsuarioResponseDTO;
 import com.nossa_lista.enums.UserRole;
 import com.nossa_lista.exception.EmailJaCadastradoException;
@@ -24,6 +25,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final TokenService tokenService;
+    private final RefreshTokenService refreshTokenService;
 
     @Transactional
     public AuthResponseDTO registrar(CadastroRequestDTO dto) {
@@ -40,7 +42,7 @@ public class AuthService {
 
         usuario = usuarioRepository.save(usuario);
 
-        return new AuthResponseDTO(tokenService.gerarToken(usuario), UsuarioResponseDTO.from(usuario));
+        return montarResposta(usuario);
     }
 
     public AuthResponseDTO login(LoginRequestDTO dto) {
@@ -51,6 +53,23 @@ public class AuthService {
         );
 
         Usuario usuario = (Usuario) auth.getPrincipal();
-        return new AuthResponseDTO(tokenService.gerarToken(usuario), UsuarioResponseDTO.from(usuario));
+        return montarResposta(usuario);
+    }
+
+    /** Troca um refresh token válido por um novo par de tokens (rotação). */
+    @Transactional
+    public AuthResponseDTO refresh(RefreshRequestDTO dto) {
+        Usuario usuario = refreshTokenService.consumir(dto.refreshToken());
+        return montarResposta(usuario);
+    }
+
+    public void logout(RefreshRequestDTO dto) {
+        refreshTokenService.revogar(dto.refreshToken());
+    }
+
+    private AuthResponseDTO montarResposta(Usuario usuario) {
+        String token = tokenService.gerarToken(usuario);
+        String refreshToken = refreshTokenService.gerar(usuario);
+        return new AuthResponseDTO(token, refreshToken, UsuarioResponseDTO.from(usuario));
     }
 }

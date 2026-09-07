@@ -50,6 +50,11 @@ public class GlobalExceptionHandler {
         return construir(HttpStatus.NOT_FOUND, ex.getMessage(), request);
     }
 
+    @ExceptionHandler(TokenInvalidoException.class)
+    public ResponseEntity<ErroResponseDTO> handleTokenInvalido(TokenInvalidoException ex, HttpServletRequest request) {
+        return construir(HttpStatus.UNAUTHORIZED, ex.getMessage(), request);
+    }
+
     @ExceptionHandler(RegraDeNegocioException.class)
     public ResponseEntity<ErroResponseDTO> handleRegraDeNegocio(RegraDeNegocioException ex, HttpServletRequest request) {
         return construir(HttpStatus.BAD_REQUEST, ex.getMessage(), request);

@@ -13,6 +13,12 @@ import 'token_storage.dart';
 class ApiClient {
   final TokenStorage tokenStorage;
 
+  /// Chamado quando uma requisição autenticada volta com 401 - tenta renovar
+  /// a sessão a partir do refresh token. Setado pelo AppState (é quem sabe
+  /// como renovar e o que fazer se a renovação falhar). Se renovar com
+  /// sucesso, a requisição original é repetida uma única vez com o token novo.
+  Future<bool> Function()? onUnauthorized;
+
   ApiClient(this.tokenStorage);
 
   Future<Map<String, String>> _headers({bool auth = true}) async {
@@ -44,40 +50,50 @@ class ApiClient {
     throw ApiException(status: response.statusCode, mensagem: mensagem);
   }
 
-  Future<dynamic> get(String path, {Map<String, String>? query, bool auth = true}) async {
-    final response = await http.get(_uri(path, query), headers: await _headers(auth: auth));
-    return _handle(response);
+  /// Envia a requisição e, se ela vier com 401 numa chamada autenticada,
+  /// tenta renovar a sessão e repete a chamada original uma única vez com o
+  /// token novo (headers são remontados na repetição, então já leem o token
+  /// atualizado do storage).
+  Future<dynamic> _comRenovacao(bool auth, Future<http.Response> Function() enviar) async {
+    final response = await enviar();
+    if (response.statusCode != 401 || !auth || onUnauthorized == null) {
+      return _handle(response);
+    }
+    final renovou = await onUnauthorized!();
+    if (!renovou) return _handle(response);
+    return _handle(await enviar());
   }
 
-  Future<dynamic> post(String path, {Object? body, bool auth = true}) async {
-    final response = await http.post(
-      _uri(path),
-      headers: await _headers(auth: auth),
-      body: body != null ? jsonEncode(body) : null,
+  Future<dynamic> get(String path, {Map<String, String>? query, bool auth = true}) {
+    return _comRenovacao(auth, () async => http.get(_uri(path, query), headers: await _headers(auth: auth)));
+  }
+
+  Future<dynamic> post(String path, {Object? body, bool auth = true}) {
+    return _comRenovacao(
+      auth,
+      () async => http.post(
+        _uri(path),
+        headers: await _headers(auth: auth),
+        body: body != null ? jsonEncode(body) : null,
+      ),
     );
-    return _handle(response);
   }
 
-  Future<dynamic> patch(String path, {Object? body}) async {
-    final response = await http.patch(
-      _uri(path),
-      headers: await _headers(),
-      body: body != null ? jsonEncode(body) : null,
+  Future<dynamic> patch(String path, {Object? body}) {
+    return _comRenovacao(
+      true,
+      () async => http.patch(_uri(path), headers: await _headers(), body: body != null ? jsonEncode(body) : null),
     );
-    return _handle(response);
   }
 
-  Future<dynamic> put(String path, {Object? body}) async {
-    final response = await http.put(
-      _uri(path),
-      headers: await _headers(),
-      body: body != null ? jsonEncode(body) : null,
+  Future<dynamic> put(String path, {Object? body}) {
+    return _comRenovacao(
+      true,
+      () async => http.put(_uri(path), headers: await _headers(), body: body != null ? jsonEncode(body) : null),
     );
-    return _handle(response);
   }
 
-  Future<dynamic> delete(String path) async {
-    final response = await http.delete(_uri(path), headers: await _headers());
-    return _handle(response);
+  Future<dynamic> delete(String path) {
+    return _comRenovacao(true, () async => http.delete(_uri(path), headers: await _headers()));
   }
 }
