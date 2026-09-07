@@ -23,6 +23,7 @@ enum AppThemeMode { noir, blush }
 enum SortOption { alphabetical, recentWatched, highestRating, recentlyAdded }
 
 const _kThemeKey = 'cineduo_theme';
+const _kEmailLembradoKey = 'cineduo_email_lembrado';
 
 /// Estado global do app, agora apoiado na API Nossa Lista em vez de dados
 /// locais/mock. Continua um único ChangeNotifier via `provider` — não há
@@ -60,6 +61,12 @@ class AppState extends ChangeNotifier {
 
   SharedPreferences? _prefs;
 
+  /// Renovação de token em andamento, compartilhada entre chamadas
+  /// concorrentes: o refresh token é de uso único, então se duas chamadas
+  /// expirassem ao mesmo tempo e cada uma tentasse renovar por conta própria,
+  /// a segunda receberia um token já rotacionado pela primeira e falharia.
+  Future<bool>? _renovacaoEmAndamento;
+
   Usuario? get usuarioAtual => _usuarioAtual;
   Lista? get minhaLista => _minhaLista;
   List<Midia> get midias => List.unmodifiable(_midias);
@@ -67,6 +74,10 @@ class AppState extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get erro => _erro;
   AppThemeMode get themeMode => _themeMode;
+  /// E-mail salvo (preferência local pura, sem relação com a sessão/token) —
+  /// sobrevive a logout e à expiração do refresh token, para que a tela de
+  /// login já venha com o campo preenchido.
+  String? get emailLembrado => _prefs?.getString(_kEmailLembradoKey);
   ActiveTab get activeTab => _activeTab;
   String get searchQuery => _searchQuery;
   String? get selectedLetter => _selectedLetter;
@@ -74,6 +85,8 @@ class AppState extends ChangeNotifier {
   SortOption get sortBy => _sortBy;
 
   AppState() {
+    _api.onUnauthorized = _tentarRenovarToken;
+    _eventoService.aoTokenExpirado = _tentarRenovarToken;
     _bootstrap();
   }
 
@@ -163,10 +176,44 @@ class AppState extends ChangeNotifier {
 
   // ---- Auth ----
 
+  /// Chamado pelo ApiClient e pelo ListaEventoService quando uma chamada
+  /// autenticada volta com 401 - tenta trocar o refresh token guardado por um
+  /// par novo de tokens. Se conseguir, quem chamou repete a operação
+  /// original; se não, a sessão local é encerrada e o usuário cai de volta na
+  /// tela de login.
+  Future<bool> _tentarRenovarToken() {
+    return _renovacaoEmAndamento ??= _renovarToken().whenComplete(() => _renovacaoEmAndamento = null);
+  }
+
+  Future<bool> _renovarToken() async {
+    final refreshToken = await _tokenStorage.readRefresh();
+    if (refreshToken == null) return false;
+    try {
+      final resultado = await _authService.renovar(refreshToken);
+      await _tokenStorage.write(resultado.token);
+      await _tokenStorage.writeRefresh(resultado.refreshToken);
+      return true;
+    } catch (_) {
+      await _encerrarSessaoLocalmente();
+      return false;
+    }
+  }
+
+  Future<void> _encerrarSessaoLocalmente() async {
+    _desconectarEventos();
+    await _tokenStorage.clear();
+    _usuarioAtual = null;
+    _minhaLista = null;
+    _midias = [];
+    _aguardandoConfirmacaoConvite = false;
+    notifyListeners();
+  }
+
   Future<bool> login({required String email, required String password}) async {
     final resultado = await _executar(() => _authService.login(email: email, password: password));
     if (resultado == null) return false;
     await _tokenStorage.write(resultado.token);
+    await _tokenStorage.writeRefresh(resultado.refreshToken);
     _usuarioAtual = resultado.usuario;
     try {
       _minhaLista = await _listaService.minha();
@@ -187,6 +234,7 @@ class AppState extends ChangeNotifier {
     final resultado = await _executar(() => _authService.registrar(nome: nome, email: email, password: password));
     if (resultado == null) return false;
     await _tokenStorage.write(resultado.token);
+    await _tokenStorage.writeRefresh(resultado.refreshToken);
     _usuarioAtual = resultado.usuario;
     _minhaLista = null;
     notifyListeners();
@@ -194,13 +242,17 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    _desconectarEventos();
-    await _tokenStorage.clear();
-    _usuarioAtual = null;
-    _minhaLista = null;
-    _midias = [];
-    _aguardandoConfirmacaoConvite = false;
-    notifyListeners();
+    final refreshToken = await _tokenStorage.readRefresh();
+    if (refreshToken != null) {
+      try {
+        await _authService.logout(refreshToken);
+      } catch (_) {
+        // Melhor esforço - mesmo com a API fora do ar, o usuário precisa
+        // conseguir sair localmente. O refresh token só fica órfão no
+        // servidor até expirar sozinho.
+      }
+    }
+    await _encerrarSessaoLocalmente();
   }
 
   // ---- Lista ----
@@ -327,6 +379,16 @@ class AppState extends ChangeNotifier {
       return true;
     });
     return ok == true;
+  }
+
+  /// Chamado pela tela de login ao marcar/desmarcar "lembrar meu e-mail".
+  /// `null` apaga o e-mail salvo.
+  Future<void> definirEmailLembrado(String? email) async {
+    if (email == null || email.trim().isEmpty) {
+      await _prefs?.remove(_kEmailLembradoKey);
+    } else {
+      await _prefs?.setString(_kEmailLembradoKey, email.trim());
+    }
   }
 
   // ---- Tema (preferência local pura, sem relação com a API) ----
