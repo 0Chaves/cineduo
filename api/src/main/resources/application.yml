@@ -10,6 +10,14 @@ spring:
     clients:
       connect-timeout: 5s
       read-timeout: 8s
+  jpa:
+    # Desligado: com OSIV ligado, o endpoint SSE (/listas/eventos) mantém o
+    # EntityManager (e a conexão JDBC) presos pela duração inteira do stream,
+    # o que esgotava o pool do Hikari com poucos clientes conectados.
+    open-in-view: false
+  datasource:
+    hikari:
+      leak-detection-threshold: 30000
 server:
   port: 8080
   servlet:
