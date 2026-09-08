@@ -71,14 +71,14 @@ public class ListaService {
 
     @Transactional(readOnly = true)
     public Lista buscarMinhaLista(Usuario usuario) {
-        MembroLista membro = membroListaRepository.findByUsuarioId(usuario.getId())
+        MembroLista membro = membroListaRepository.findByUsuarioIdComLista(usuario.getId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Você ainda não participa de nenhuma lista."));
         return membro.getLista();
     }
 
     @Transactional(readOnly = true)
     public List<Usuario> listarMembros(Long listaId) {
-        return membroListaRepository.findByListaId(listaId).stream()
+        return membroListaRepository.findByListaIdComUsuario(listaId).stream()
                 .map(MembroLista::getUsuario)
                 .toList();
     }

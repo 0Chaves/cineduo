@@ -34,8 +34,8 @@ public class MidiaService {
     public List<Midia> listarDaMinhaLista(StatusMidia filtro, Usuario usuarioAtual) {
         Lista lista = listaService.buscarMinhaLista(usuarioAtual);
         return filtro != null
-                ? midiaRepository.findByListaIdAndStatusOrderByCriadoEmDesc(lista.getId(), filtro)
-                : midiaRepository.findByListaIdOrderByCriadoEmDesc(lista.getId());
+                ? midiaRepository.findByListaIdAndStatusComAdicionadoPorOrderByCriadoEmDesc(lista.getId(), filtro)
+                : midiaRepository.findByListaIdComAdicionadoPorOrderByCriadoEmDesc(lista.getId());
     }
 
     @Transactional(readOnly = true)
@@ -49,7 +49,7 @@ public class MidiaService {
      */
     @Transactional(readOnly = true)
     public Midia buscarComPermissao(Long midiaId, Usuario usuarioAtual) {
-        Midia midia = midiaRepository.findById(midiaId)
+        Midia midia = midiaRepository.findByIdComAdicionadoPor(midiaId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
         listaService.verificarMembro(midia.getLista().getId(), usuarioAtual.getId());
         return midia;
