@@ -54,11 +54,9 @@ class CineHeader extends StatelessWidget {
               Container(
                 width: 32,
                 height: 32,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colors.accent.withOpacity(0.2),
-                ),
-                child: Icon(Icons.favorite, color: colors.accent, size: 18),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(9)),
+                clipBehavior: Clip.antiAlias,
+                child: Image.asset('lib/assets/images/icon.png', fit: BoxFit.cover),
               ),
               const SizedBox(width: 10),
               Text('CineDuo',

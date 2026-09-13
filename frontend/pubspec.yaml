@@ -27,8 +27,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - lib/assets/images/icon.png
 
 flutter_launcher_icons:
   android: "ic_launcher"
   ios: false
   image_path: "lib/assets/images/icon.png"
+  adaptive_icon_background: "#000000"
+  adaptive_icon_foreground: "lib/assets/images/icon.png"
+  adaptive_icon_foreground_inset: 0
