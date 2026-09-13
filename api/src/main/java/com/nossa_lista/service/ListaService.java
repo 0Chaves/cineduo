@@ -54,7 +54,7 @@ public class ListaService {
             throw new RegraDeNegocioException("Você já participa de uma lista.");
         }
 
-        Lista lista = listaRepository.findByCodigoConvite(codigoConvite)
+        Lista lista = listaRepository.findByCodigoConviteComCriadoPor(codigoConvite)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Código de convite inválido."));
 
         if (membroListaRepository.countByListaId(lista.getId()) >= MAX_MEMBROS) {
