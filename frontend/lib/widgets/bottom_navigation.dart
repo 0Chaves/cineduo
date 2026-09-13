@@ -19,6 +19,7 @@ class CineBottomNavigation extends StatelessWidget {
   static const _tabs = [
     (tab: ActiveTab.inicio, label: 'Início', icon: Icons.home_rounded),
     (tab: ActiveTab.historias, label: 'Histórico', icon: Icons.menu_book_rounded),
+    (tab: ActiveTab.atividades, label: 'Atividades', icon: Icons.notifications_rounded),
     (tab: ActiveTab.perfil, label: 'Perfil', icon: Icons.person_rounded),
   ];
 

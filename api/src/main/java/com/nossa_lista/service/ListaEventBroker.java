@@ -40,6 +40,10 @@ public class ListaEventBroker {
         enviar(listaId, "comentario-atualizado", Map.of("midiaId", midiaId));
     }
 
+    public void atividadeCriada(Long listaId) {
+        enviar(listaId, "atividade-criada", Map.of());
+    }
+
     private void enviar(Long listaId, String evento, Object dados) {
         List<SseEmitter> emitters = emittersPorLista.get(listaId);
         if (emitters == null || emitters.isEmpty()) return;

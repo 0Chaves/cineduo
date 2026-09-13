@@ -4,17 +4,19 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/api_exception.dart';
+import '../models/atividade.dart';
 import '../models/lista.dart';
 import '../models/midia.dart';
 import '../models/usuario.dart';
 import '../services/api_client.dart';
+import '../services/atividade_service.dart';
 import '../services/auth_service.dart';
 import '../services/lista_evento_service.dart';
 import '../services/lista_service.dart';
 import '../services/midia_service.dart';
 import '../services/token_storage.dart';
 
-enum ActiveTab { inicio, historias, perfil }
+enum ActiveTab { inicio, historias, atividades, perfil }
 
 /// Tema visual do app (equivalente ao ThemeMode do Flutter, renomeado para
 /// não colidir com o ThemeMode nativo).
@@ -34,6 +36,7 @@ class AppState extends ChangeNotifier {
   late final AuthService _authService = AuthService(_api);
   late final ListaService _listaService = ListaService(_api);
   late final MidiaService _midiaService = MidiaService(_api);
+  late final AtividadeService _atividadeService = AtividadeService(_api);
   late final ListaEventoService _eventoService = ListaEventoService(_tokenStorage);
   StreamSubscription<ListaEvento>? _eventoSubscription;
 
@@ -47,6 +50,7 @@ class AppState extends ChangeNotifier {
   Usuario? _usuarioAtual;
   Lista? _minhaLista;
   List<Midia> _midias = [];
+  List<Atividade> _atividades = [];
 
   bool _isBootstrapping = true;
   bool _isLoading = false;
@@ -70,6 +74,7 @@ class AppState extends ChangeNotifier {
   Usuario? get usuarioAtual => _usuarioAtual;
   Lista? get minhaLista => _minhaLista;
   List<Midia> get midias => List.unmodifiable(_midias);
+  List<Atividade> get atividades => List.unmodifiable(_atividades);
   bool get isBootstrapping => _isBootstrapping;
   bool get isLoading => _isLoading;
   String? get erro => _erro;
@@ -104,6 +109,8 @@ class AppState extends ChangeNotifier {
           _atualizarMidiasEmTempoReal();
         case 'comentario-atualizado':
           if (evento.midiaId != null) _comentariosAtualizadosController.add(evento.midiaId!);
+        case 'atividade-criada':
+          _atualizarAtividadesEmTempoReal();
       }
     });
     _eventoService.conectar();
@@ -111,6 +118,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> _atualizarMidiasEmTempoReal() async {
     await _carregarMidiasSilenciosamente();
+    notifyListeners();
+  }
+
+  Future<void> _atualizarAtividadesEmTempoReal() async {
+    await _carregarAtividadesSilenciosamente();
     notifyListeners();
   }
 
@@ -132,6 +144,7 @@ class AppState extends ChangeNotifier {
         _minhaLista = await _listaService.minha();
         if (_minhaLista != null) {
           await _carregarMidiasSilenciosamente();
+          await _carregarAtividadesSilenciosamente();
           _conectarEventos();
         }
       } on ApiException {
@@ -205,6 +218,7 @@ class AppState extends ChangeNotifier {
     _usuarioAtual = null;
     _minhaLista = null;
     _midias = [];
+    _atividades = [];
     _aguardandoConfirmacaoConvite = false;
     notifyListeners();
   }
@@ -219,6 +233,7 @@ class AppState extends ChangeNotifier {
       _minhaLista = await _listaService.minha();
       if (_minhaLista != null) {
         await _carregarMidiasSilenciosamente();
+        await _carregarAtividadesSilenciosamente();
         _conectarEventos();
       }
     } catch (_) {
@@ -285,6 +300,7 @@ class AppState extends ChangeNotifier {
     _minhaLista = lista;
     _conectarEventos();
     await _carregarMidiasSilenciosamente();
+    await _carregarAtividadesSilenciosamente();
     notifyListeners();
     return true;
   }
@@ -367,6 +383,21 @@ class AppState extends ChangeNotifier {
     }).toList();
     notifyListeners();
     return true;
+  }
+
+  // ---- Atividades ----
+
+  Future<void> _carregarAtividadesSilenciosamente() async {
+    try {
+      _atividades = await _atividadeService.listar();
+    } catch (_) {
+      _atividades = [];
+    }
+  }
+
+  Future<void> carregarAtividades() async {
+    final resultado = await _executar(() => _atividadeService.listar());
+    if (resultado != null) _atividades = resultado;
   }
 
   Future<List<Comentario>?> listarComentarios(int id) => _executar(() => _midiaService.listarComentarios(id));

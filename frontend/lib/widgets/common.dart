@@ -73,6 +73,31 @@ class _NetworkPosterState extends State<NetworkPoster> {
   }
 }
 
+/// Círculo com a inicial do nome, usado como avatar onde não há foto de
+/// perfil (feed de atividades, etc).
+class InitialAvatar extends StatelessWidget {
+  final String nome;
+  final AppColors colors;
+  final double size;
+
+  const InitialAvatar({super.key, required this.nome, required this.colors, this.size = 40});
+
+  @override
+  Widget build(BuildContext context) {
+    final inicial = nome.trim().isNotEmpty ? nome.trim()[0].toUpperCase() : '?';
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
+      child: Text(
+        inicial,
+        style: AppText.display(color: Colors.white, fontSize: size * 0.42, fontWeight: FontWeight.w800),
+      ),
+    );
+  }
+}
+
 /// Badge compacto (emoji + nome de quem avaliou) - usado em espaços pequenos
 /// como o card do catálogo e a linha do tempo, onde não cabe a palavra por
 /// extenso.

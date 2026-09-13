@@ -19,6 +19,7 @@ public class ComentarioService {
     private final ComentarioRepository comentarioRepository;
     private final MidiaService midiaService;
     private final ListaEventBroker listaEventBroker;
+    private final AtividadeService atividadeService;
 
     @Transactional(readOnly = true)
     public List<Comentario> listar(Long midiaId, Usuario usuarioAtual) {
@@ -38,6 +39,7 @@ public class ComentarioService {
 
         comentario = comentarioRepository.save(comentario);
         listaEventBroker.comentarioAtualizado(midia.getLista().getId(), midiaId);
+        atividadeService.comentarioAdicionado(midia, texto, usuarioAtual);
         return comentario;
     }
 

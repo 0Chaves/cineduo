@@ -6,6 +6,7 @@ import '../models/usuario.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/account_view.dart';
+import '../widgets/activities_view.dart';
 import '../widgets/add_midia_modal.dart';
 import '../widgets/bottom_navigation.dart';
 import '../widgets/catalog_view.dart';
@@ -36,7 +37,9 @@ class _HomeShellState extends State<HomeShell> {
     final colors = AppColors.of(app.themeMode);
     final usuarioAtual = app.usuarioAtual!;
 
-    final showHeader = app.activeTab != ActiveTab.perfil && app.activeTab != ActiveTab.historias;
+    final showHeader = app.activeTab != ActiveTab.perfil &&
+        app.activeTab != ActiveTab.historias &&
+        app.activeTab != ActiveTab.atividades;
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -98,6 +101,8 @@ class _HomeShellState extends State<HomeShell> {
           onSelectMidia: (m) => _openMidiaDetail(context, colors, m),
           onOpenAddMidia: () => _openAddModal(context, colors),
         );
+      case ActiveTab.atividades:
+        return ActivitiesView(colors: colors, atividades: app.atividades);
       case ActiveTab.perfil:
         return AccountView(
           colors: colors,

@@ -29,6 +29,7 @@ public class MidiaService {
     private final ListaService listaService;
     private final CatalogoService catalogoService;
     private final ListaEventBroker listaEventBroker;
+    private final AtividadeService atividadeService;
 
     @Transactional(readOnly = true)
     public List<Midia> listarDaMinhaLista(StatusMidia filtro, Usuario usuarioAtual) {
@@ -80,6 +81,7 @@ public class MidiaService {
 
         midia = midiaRepository.save(midia);
         listaEventBroker.midiaAtualizada(lista.getId());
+        atividadeService.midiaAdicionada(midia, usuarioAtual);
         return midia;
     }
 
@@ -101,6 +103,7 @@ public class MidiaService {
 
         midia = midiaRepository.save(midia);
         listaEventBroker.midiaAtualizada(lista.getId());
+        atividadeService.midiaAdicionada(midia, usuarioAtual);
         return midia;
     }
 
@@ -111,6 +114,7 @@ public class MidiaService {
         }
 
         Midia midia = buscarComPermissao(midiaId, usuarioAtual);
+        boolean statusMudou = midia.getStatus() != novoStatus;
         midia.setStatus(novoStatus);
         if (novoStatus == StatusMidia.ASSISTIDO) {
             midia.setDataAssistido(dataAssistidoInformada != null ? dataAssistidoInformada : LocalDateTime.now());
@@ -119,6 +123,9 @@ public class MidiaService {
         }
         midia = midiaRepository.save(midia);
         listaEventBroker.midiaAtualizada(midia.getLista().getId());
+        if (statusMudou) {
+            atividadeService.statusAlterado(midia, novoStatus, usuarioAtual);
+        }
         return midia;
     }
 
@@ -126,6 +133,7 @@ public class MidiaService {
     public void remover(Long midiaId, Usuario usuarioAtual) {
         Midia midia = buscarComPermissao(midiaId, usuarioAtual);
         Long listaId = midia.getLista().getId();
+        atividadeService.midiaRemovida(midia, usuarioAtual);
         midiaRepository.delete(midia);
         listaEventBroker.midiaAtualizada(listaId);
     }
