@@ -56,6 +56,9 @@ public class Usuario implements UserDetails {
     @Column(name = "criado_em", updatable = false)
     private LocalDateTime criadoEm;
 
+    @Column(name = "avatar_url", length = 500)
+    private String avatarUrl;
+
     @PrePersist
     protected void onCreate() {
         this.criadoEm = LocalDateTime.now();

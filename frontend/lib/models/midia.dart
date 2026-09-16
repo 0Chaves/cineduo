@@ -119,6 +119,7 @@ class Midia {
   final String? sinopse;
   final String? capaUrl;
   final int? ano;
+  final int? duracaoMinutos;
   final StatusMidia status;
   final String? dataAssistido;
   final OrigemMidia origem;
@@ -135,6 +136,7 @@ class Midia {
     this.sinopse,
     this.capaUrl,
     this.ano,
+    this.duracaoMinutos,
     required this.status,
     this.dataAssistido,
     required this.origem,
@@ -153,6 +155,7 @@ class Midia {
       sinopse: json['sinopse'] as String?,
       capaUrl: json['capaUrl'] as String?,
       ano: (json['ano'] as num?)?.toInt(),
+      duracaoMinutos: (json['duracaoMinutos'] as num?)?.toInt(),
       status: statusMidiaFromApi(json['status'] as String?),
       dataAssistido: json['dataAssistido'] as String?,
       origem: origemMidiaFromApi(json['origem'] as String?),
@@ -180,6 +183,7 @@ class Midia {
       sinopse: sinopse,
       capaUrl: capaUrl,
       ano: ano,
+      duracaoMinutos: duracaoMinutos,
       status: status ?? this.status,
       dataAssistido: clearDataAssistido ? null : (dataAssistido ?? this.dataAssistido),
       origem: origem,

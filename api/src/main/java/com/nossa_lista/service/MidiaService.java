@@ -74,6 +74,7 @@ public class MidiaService {
                 .sinopse(resultado.sinopse())
                 .capaUrl(resultado.capaUrl())
                 .ano(resultado.ano())
+                .duracaoMinutos(resultado.duracaoMinutos())
                 .origem(resultado.origem())
                 .idExterno(resultado.idExterno())
                 .adicionadoPor(usuarioAtual)
@@ -97,6 +98,7 @@ public class MidiaService {
                 .sinopse(dto.sinopse())
                 .capaUrl(dto.capaUrl())
                 .ano(dto.ano())
+                .duracaoMinutos(dto.duracaoMinutos())
                 .origem(OrigemMidia.MANUAL)
                 .adicionadoPor(usuarioAtual)
                 .build();

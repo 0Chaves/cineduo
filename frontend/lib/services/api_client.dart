@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -95,5 +96,19 @@ class ApiClient {
 
   Future<dynamic> delete(String path) {
     return _comRenovacao(true, () async => http.delete(_uri(path), headers: await _headers()));
+  }
+
+  /// Envio multipart (hoje só usado pro upload de avatar) - não passa pelo
+  /// Content-Type: application/json de `_headers`, por isso monta os headers
+  /// manualmente em vez de reaproveitá-lo.
+  Future<dynamic> postMultipart(String path, {required String campoArquivo, required File arquivo}) {
+    return _comRenovacao(true, () async {
+      final request = http.MultipartRequest('POST', _uri(path));
+      final token = await tokenStorage.read();
+      if (token != null) request.headers['Authorization'] = 'Bearer $token';
+      request.files.add(await http.MultipartFile.fromPath(campoArquivo, arquivo.path));
+      final streamed = await request.send();
+      return http.Response.fromStream(streamed);
+    });
   }
 }

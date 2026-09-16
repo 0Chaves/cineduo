@@ -39,6 +39,7 @@ public class AnilistProvedorCatalogo implements ProvedorCatalogo {
                   description(asHtml: false)
                   coverImage { large }
                   startDate { year }
+                  duration
                 }
               }
             }
@@ -52,6 +53,7 @@ public class AnilistProvedorCatalogo implements ProvedorCatalogo {
                 description(asHtml: false)
                 coverImage { large }
                 startDate { year }
+                duration
               }
             }
             """;
@@ -135,7 +137,8 @@ public class AnilistProvedorCatalogo implements ProvedorCatalogo {
                 tituloOriginal,
                 limparDescricao(media.description()),
                 capaUrl,
-                ano
+                ano,
+                media.duration()
         );
     }
 
@@ -176,7 +179,8 @@ public class AnilistProvedorCatalogo implements ProvedorCatalogo {
             @JsonProperty("title") AnilistTitle title,
             @JsonProperty("description") String description,
             @JsonProperty("coverImage") AnilistCoverImage coverImage,
-            @JsonProperty("startDate") AnilistStartDate startDate
+            @JsonProperty("startDate") AnilistStartDate startDate,
+            @JsonProperty("duration") Integer duration
     ) {
     }
 

@@ -29,6 +29,7 @@ class MidiaService {
     String? sinopse,
     String? capaUrl,
     int? ano,
+    int? duracaoMinutos,
   }) async {
     final json = await _api.post('/midias/manual', body: {
       'tipo': tipoMidiaToApi(tipo),
@@ -37,6 +38,7 @@ class MidiaService {
       if (sinopse != null && sinopse.isNotEmpty) 'sinopse': sinopse,
       if (capaUrl != null && capaUrl.isNotEmpty) 'capaUrl': capaUrl,
       if (ano != null) 'ano': ano,
+      if (duracaoMinutos != null) 'duracaoMinutos': duracaoMinutos,
     });
     return Midia.fromJson(json as Map<String, dynamic>);
   }

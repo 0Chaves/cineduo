@@ -142,13 +142,15 @@ class _HomeShellState extends State<HomeShell> {
       onBuscarExterno: ({required titulo, required tipo}) => app.buscarExterno(titulo: titulo, tipo: tipo),
       onAdicionarExterno: ({required origem, required idExterno, required tipo}) =>
           app.adicionarMidiaExterna(origem: origem, idExterno: idExterno, tipo: tipo),
-      onAdicionarManual: ({required tipo, required titulo, tituloOriginal, sinopse, capaUrl, ano}) => app.adicionarMidiaManual(
+      onAdicionarManual: ({required tipo, required titulo, tituloOriginal, sinopse, capaUrl, ano, duracaoMinutos}) =>
+          app.adicionarMidiaManual(
         tipo: tipo,
         titulo: titulo,
         tituloOriginal: tituloOriginal,
         sinopse: sinopse,
         capaUrl: capaUrl,
         ano: ano,
+        duracaoMinutos: duracaoMinutos,
       ),
     );
   }

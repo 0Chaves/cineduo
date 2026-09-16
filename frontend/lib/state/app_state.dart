@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +16,7 @@ import '../services/lista_evento_service.dart';
 import '../services/lista_service.dart';
 import '../services/midia_service.dart';
 import '../services/token_storage.dart';
+import '../services/usuario_service.dart';
 
 enum ActiveTab { inicio, historias, atividades, perfil }
 
@@ -37,6 +39,7 @@ class AppState extends ChangeNotifier {
   late final ListaService _listaService = ListaService(_api);
   late final MidiaService _midiaService = MidiaService(_api);
   late final AtividadeService _atividadeService = AtividadeService(_api);
+  late final UsuarioService _usuarioService = UsuarioService(_api);
   late final ListaEventoService _eventoService = ListaEventoService(_tokenStorage);
   StreamSubscription<ListaEvento>? _eventoSubscription;
 
@@ -270,6 +273,14 @@ class AppState extends ChangeNotifier {
     await _encerrarSessaoLocalmente();
   }
 
+  Future<bool> atualizarAvatar(File imagem) async {
+    final usuarioAtualizado = await _executar(() => _usuarioService.atualizarAvatar(imagem));
+    if (usuarioAtualizado == null) return false;
+    _usuarioAtual = usuarioAtualizado;
+    notifyListeners();
+    return true;
+  }
+
   // ---- Lista ----
 
   /// Ao criar uma lista, ficamos com o código de convite pra mostrar antes de
@@ -339,6 +350,7 @@ class AppState extends ChangeNotifier {
     String? sinopse,
     String? capaUrl,
     int? ano,
+    int? duracaoMinutos,
   }) async {
     final midia = await _executar(() => _midiaService.adicionarManual(
           tipo: tipo,
@@ -347,6 +359,7 @@ class AppState extends ChangeNotifier {
           sinopse: sinopse,
           capaUrl: capaUrl,
           ano: ano,
+          duracaoMinutos: duracaoMinutos,
         ));
     if (midia == null) return false;
     _midias = [midia, ..._midias];
@@ -462,6 +475,32 @@ class AppState extends ChangeNotifier {
   Map<StatusMidia, int> get totalCounts => {
         for (final status in StatusMidia.values) status: _midias.where((m) => m.status == status).length,
       };
+
+  /// Soma a duração (em minutos) de toda mídia já assistida - mídias sem
+  /// duração cadastrada (nenhum provedor retornou o dado, ou foi adicionada
+  /// manualmente sem informar) entram como 0 na soma.
+  int get minutosAssistidosTotais => _midias
+      .where((m) => m.status == StatusMidia.assistido)
+      .fold(0, (soma, m) => soma + (m.duracaoMinutos ?? 0));
+
+  int get totalMidiasAssistidas => totalCounts[StatusMidia.assistido] ?? 0;
+
+  /// O outro membro da lista (a "dupla") - null se a lista ainda não tiver
+  /// um segundo membro.
+  Usuario? get parceiro {
+    if (_minhaLista == null || _usuarioAtual == null) return null;
+    for (final membro in _minhaLista!.membros) {
+      if (membro.id != _usuarioAtual!.id) return membro;
+    }
+    return null;
+  }
+
+  /// Mídia usada como capa do perfil: a mais recentemente assistida.
+  Midia? get midiaCapaPerfil {
+    final assistidas = _midias.where((m) => m.status == StatusMidia.assistido).toList()
+      ..sort((a, b) => (b.dataAssistido ?? '').compareTo(a.dataAssistido ?? ''));
+    return assistidas.isNotEmpty ? assistidas.first : null;
+  }
 
   List<Midia> get filteredMidias {
     var resultado = _midias.where((midia) {

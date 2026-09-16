@@ -40,6 +40,7 @@ public class WebSecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/**").permitAll()
+                        .requestMatchers("/uploads/**").permitAll() // avatares são servidos como arquivo estático, sem necessidade de autenticação (mesmo tratamento das capas de mídia, que já são URLs públicas)
                         .requestMatchers("/h2-console/**").permitAll() // inofensivo em produção: o console só é registrado quando o perfil "dev" habilita spring.h2.console.enabled
                         .anyRequest().authenticated()
                 )

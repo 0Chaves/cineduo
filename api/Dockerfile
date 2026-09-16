@@ -19,6 +19,9 @@ WORKDIR /app
 
 RUN useradd --system --create-home --shell /usr/sbin/nologin appuser
 COPY --from=build /build/target/*.jar app.jar
+# O volume de uploads é montado como root por padrão pelo Docker - sem o
+# chown, o appuser (que roda o processo) não conseguiria escrever nele.
+RUN mkdir -p /app/uploads && chown -R appuser:appuser /app
 USER appuser
 
 EXPOSE 8080

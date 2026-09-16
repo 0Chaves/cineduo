@@ -48,6 +48,9 @@ public class Midia {
 
     private Integer ano;
 
+    @Column(name = "duracao_minutos")
+    private Integer duracaoMinutos;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

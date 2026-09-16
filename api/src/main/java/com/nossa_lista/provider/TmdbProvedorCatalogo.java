@@ -105,6 +105,9 @@ public class TmdbProvedorCatalogo implements ProvedorCatalogo {
         String tituloOriginal = item.originalTitle() != null ? item.originalTitle() : item.originalName();
         String data = item.releaseDate() != null ? item.releaseDate() : item.firstAirDate();
         String capaUrl = item.posterPath() != null ? IMAGEM_BASE_URL + item.posterPath() : null;
+        Integer duracaoMinutos = item.runtime() != null
+                ? item.runtime()
+                : (item.episodeRunTime() != null && !item.episodeRunTime().isEmpty() ? item.episodeRunTime().get(0) : null);
 
         return new ResultadoBuscaCatalogoDTO(
                 OrigemMidia.TMDB,
@@ -114,7 +117,8 @@ public class TmdbProvedorCatalogo implements ProvedorCatalogo {
                 tituloOriginal,
                 item.overview(),
                 capaUrl,
-                extrairAno(data)
+                extrairAno(data),
+                duracaoMinutos
         );
     }
 
@@ -144,7 +148,9 @@ public class TmdbProvedorCatalogo implements ProvedorCatalogo {
             @JsonProperty("overview") String overview,
             @JsonProperty("poster_path") String posterPath,
             @JsonProperty("release_date") String releaseDate,
-            @JsonProperty("first_air_date") String firstAirDate
+            @JsonProperty("first_air_date") String firstAirDate,
+            @JsonProperty("runtime") Integer runtime,
+            @JsonProperty("episode_run_time") List<Integer> episodeRunTime
     ) {
     }
 }

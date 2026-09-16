@@ -16,6 +16,7 @@ typedef AdicionarManualFn = Future<bool> Function({
   String? sinopse,
   String? capaUrl,
   int? ano,
+  int? duracaoMinutos,
 });
 
 Future<void> showAddMidiaModal({
@@ -71,6 +72,7 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
   final _sinopseController = TextEditingController();
   final _capaController = TextEditingController();
   final _anoController = TextEditingController();
+  final _duracaoController = TextEditingController();
 
   @override
   void dispose() {
@@ -80,6 +82,7 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
     _sinopseController.dispose();
     _capaController.dispose();
     _anoController.dispose();
+    _duracaoController.dispose();
     super.dispose();
   }
 
@@ -155,6 +158,7 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
       sinopse: _sinopseController.text.trim(),
       capaUrl: _capaController.text.trim(),
       ano: int.tryParse(_anoController.text.trim()),
+      duracaoMinutos: int.tryParse(_duracaoController.text.trim()),
     );
     if (!mounted) return;
     setState(() => _adicionando = false);
@@ -447,6 +451,16 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
                   children: [
                     _fieldLabel('Ano (opcional)'),
                     _textField(_anoController, '2024', keyboardType: TextInputType.number),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _fieldLabel('Duração em min. (opcional)'),
+                    _textField(_duracaoController, '120', keyboardType: TextInputType.number),
                   ],
                 ),
               ),

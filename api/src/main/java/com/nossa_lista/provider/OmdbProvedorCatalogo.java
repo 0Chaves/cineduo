@@ -104,7 +104,8 @@ public class OmdbProvedorCatalogo implements ProvedorCatalogo {
                 null,
                 item.plot(),
                 capaUrl,
-                extrairAno(item.year())
+                extrairAno(item.year()),
+                extrairDuracao(item.runtime())
         );
     }
 
@@ -114,6 +115,22 @@ public class OmdbProvedorCatalogo implements ProvedorCatalogo {
         }
         try {
             return Integer.parseInt(ano.substring(0, 4));
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    /** A OMDb devolve a duração como texto livre, ex: "142 min" (ou "N/A"). */
+    private Integer extrairDuracao(String runtime) {
+        if (runtime == null) {
+            return null;
+        }
+        String digitos = runtime.replaceAll("[^0-9]", "");
+        if (digitos.isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(digitos);
         } catch (NumberFormatException ex) {
             return null;
         }
@@ -134,6 +151,7 @@ public class OmdbProvedorCatalogo implements ProvedorCatalogo {
             @JsonProperty("Type") String type,
             @JsonProperty("Poster") String poster,
             @JsonProperty("Plot") String plot,
+            @JsonProperty("Runtime") String runtime,
             @JsonProperty("Response") String response
     ) {
     }
