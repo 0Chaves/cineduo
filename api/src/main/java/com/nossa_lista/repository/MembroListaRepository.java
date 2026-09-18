@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.Optional;
 
 public interface MembroListaRepository extends JpaRepository<MembroLista, Long> {
-    Optional<MembroLista> findByUsuarioId(Long usuarioId);
-
     /**
      * Carrega lista e criadoPor via join fetch: com open-in-view desabilitado,
      * a sessão do Hibernate fecha ao fim da transação, então os proxies lazy
@@ -22,8 +20,6 @@ public interface MembroListaRepository extends JpaRepository<MembroLista, Long> 
     boolean existsByUsuarioId(Long usuarioId);
 
     boolean existsByListaIdAndUsuarioId(Long listaId, Long usuarioId);
-
-    List<MembroLista> findByListaId(Long listaId);
 
     @Query("select m from MembroLista m join fetch m.usuario where m.lista.id = :listaId")
     List<MembroLista> findByListaIdComUsuario(@Param("listaId") Long listaId);

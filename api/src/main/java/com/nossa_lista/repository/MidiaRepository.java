@@ -13,10 +13,6 @@ import java.util.List;
 import java.util.Optional;
 
 public interface MidiaRepository extends JpaRepository<Midia, Long> {
-    List<Midia> findByListaIdOrderByCriadoEmDesc(Long listaId);
-
-    List<Midia> findByListaIdAndStatusOrderByCriadoEmDesc(Long listaId, StatusMidia status);
-
     /**
      * Variantes com join fetch de adicionadoPor: com open-in-view desabilitado,
      * a sessão fecha ao fim da transação e o proxy lazy precisa estar
