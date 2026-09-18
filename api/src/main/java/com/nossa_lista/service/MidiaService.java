@@ -115,6 +115,12 @@ public class MidiaService {
             throw new RegraDeNegocioException("A data assistida não pode ser no futuro.");
         }
 
+        // Trava a linha antes de ler o status: sem isso, PATCHs sobrepostos
+        // (toque repetido no mesmo botão) leem todos o status antigo e cada um
+        // registra a mesma mudança de novo no feed de atividades.
+        midiaRepository.findByIdParaAtualizacao(midiaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
+
         Midia midia = buscarComPermissao(midiaId, usuarioAtual);
         boolean statusMudou = midia.getStatus() != novoStatus;
         midia.setStatus(novoStatus);

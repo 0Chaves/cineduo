@@ -342,9 +342,14 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
             child: Padding(
               padding: const EdgeInsets.only(right: 6),
               child: InkWell(
-                onTap: () => status == StatusMidia.assistido
-                    ? _marcarComoAssistido(midia)
-                    : _executarComFeedback(() => context.read<AppState>().atualizarStatusMidia(midia.id, status)),
+                // Tocar no status que já está ativo não refaz a chamada - só
+                // gastaria requisição. "Assistido" é exceção porque é por ele
+                // que se reedita a data assistida.
+                onTap: isSelected && status != StatusMidia.assistido
+                    ? null
+                    : () => status == StatusMidia.assistido
+                        ? _marcarComoAssistido(midia)
+                        : _executarComFeedback(() => context.read<AppState>().atualizarStatusMidia(midia.id, status)),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 9),

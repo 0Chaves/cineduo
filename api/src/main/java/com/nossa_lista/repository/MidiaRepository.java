@@ -3,7 +3,9 @@ package com.nossa_lista.repository;
 import com.nossa_lista.domain.Midia;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.StatusMidia;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -28,6 +30,17 @@ public interface MidiaRepository extends JpaRepository<Midia, Long> {
 
     @Query("select m from Midia m join fetch m.adicionadoPor where m.lista.id = :listaId and m.status = :status order by m.criadoEm desc")
     List<Midia> findByListaIdAndStatusComAdicionadoPorOrderByCriadoEmDesc(@Param("listaId") Long listaId, @Param("status") StatusMidia status);
+
+    /**
+     * Leitura com trava de escrita na linha (select ... for update). Toques
+     * repetidos no mesmo botão de status disparam PATCHs sobrepostos, e sem a
+     * trava todos leem o status antigo antes de qualquer um gravar - cada um
+     * conclui que houve mudança e registra a mesma atividade de novo. Com a
+     * trava eles se serializam e só o primeiro enxerga uma mudança real.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Midia m where m.id = :id")
+    Optional<Midia> findByIdParaAtualizacao(@Param("id") Long id);
 
     boolean existsByListaIdAndOrigemAndIdExterno(Long listaId, OrigemMidia origem, String idExterno);
 }
