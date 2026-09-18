@@ -85,6 +85,7 @@ class _HomeShellState extends State<HomeShell> {
         activeTab: app.activeTab,
         colors: colors,
         onTabChange: (t) => context.read<AppState>().setActiveTab(t),
+        atividadesNaoVistas: app.atividadesNaoVistas,
       ),
     );
   }

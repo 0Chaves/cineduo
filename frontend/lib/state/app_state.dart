@@ -28,6 +28,10 @@ enum SortOption { alphabetical, recentWatched, highestRating, recentlyAdded }
 
 const _kThemeKey = 'cineduo_theme';
 const _kEmailLembradoKey = 'cineduo_email_lembrado';
+/// Prefixo da marca d'água de "até onde o usuário já viu o feed". A chave leva
+/// o id do usuário no fim porque a preferência é do aparelho: sem isso, quem
+/// logasse depois herdaria a marca do usuário anterior.
+const _kUltimaAtividadeVistaKeyPrefix = 'cineduo_ultima_atividade_vista_';
 
 /// Estado global do app, agora apoiado na API Nossa Lista em vez de dados
 /// locais/mock. Continua um único ChangeNotifier via `provider` — não há
@@ -54,6 +58,7 @@ class AppState extends ChangeNotifier {
   Lista? _minhaLista;
   List<Midia> _midias = [];
   List<Atividade> _atividades = [];
+  int _ultimaAtividadeVistaId = 0;
 
   bool _isBootstrapping = true;
   bool _isLoading = false;
@@ -124,6 +129,9 @@ class AppState extends ChangeNotifier {
 
   Future<void> _atualizarAtividadesEmTempoReal() async {
     await _carregarAtividadesSilenciosamente();
+    // Com a aba aberta o usuário está vendo a atividade chegar, então ela já
+    // nasce vista - o badge não deve piscar no ícone embaixo dele.
+    if (_activeTab == ActiveTab.atividades) _marcarAtividadesComoVistas();
     notifyListeners();
   }
 
@@ -142,6 +150,7 @@ class AppState extends ChangeNotifier {
     if (token != null) {
       try {
         _usuarioAtual = await _authService.obterMe();
+        _carregarUltimaAtividadeVista();
         _minhaLista = await _listaService.minha();
         if (_minhaLista != null) {
           await _carregarMidiasSilenciosamente();
@@ -220,6 +229,7 @@ class AppState extends ChangeNotifier {
     _minhaLista = null;
     _midias = [];
     _atividades = [];
+    _ultimaAtividadeVistaId = 0;
     _aguardandoConfirmacaoConvite = false;
     notifyListeners();
   }
@@ -230,6 +240,7 @@ class AppState extends ChangeNotifier {
     await _tokenStorage.write(resultado.token);
     await _tokenStorage.writeRefresh(resultado.refreshToken);
     _usuarioAtual = resultado.usuario;
+    _carregarUltimaAtividadeVista();
     try {
       _minhaLista = await _listaService.minha();
       if (_minhaLista != null) {
@@ -411,6 +422,28 @@ class AppState extends ChangeNotifier {
     if (resultado != null) _atividades = resultado;
   }
 
+  /// Quantas atividades chegaram desde a última visita à aba Atividades. As
+  /// ações do próprio usuário ficam de fora: ele acabou de fazê-las, então não
+  /// são novidade para ele.
+  int get atividadesNaoVistas {
+    final meuId = _usuarioAtual?.id;
+    return _atividades.where((a) => a.id > _ultimaAtividadeVistaId && a.usuario.id != meuId).length;
+  }
+
+  void _carregarUltimaAtividadeVista() {
+    final usuarioId = _usuarioAtual?.id;
+    _ultimaAtividadeVistaId = usuarioId == null ? 0 : (_prefs?.getInt('$_kUltimaAtividadeVistaKeyPrefix$usuarioId') ?? 0);
+  }
+
+  void _marcarAtividadesComoVistas() {
+    final usuarioId = _usuarioAtual?.id;
+    if (usuarioId == null) return;
+    final maiorId = _atividades.fold<int>(0, (maior, a) => a.id > maior ? a.id : maior);
+    if (maiorId <= _ultimaAtividadeVistaId) return;
+    _ultimaAtividadeVistaId = maiorId;
+    _prefs?.setInt('$_kUltimaAtividadeVistaKeyPrefix$usuarioId', maiorId);
+  }
+
   Future<List<Comentario>?> listarComentarios(int id) => _executar(() => _midiaService.listarComentarios(id));
 
   Future<Comentario?> adicionarComentario(int id, String texto) => _executar(() => _midiaService.adicionarComentario(id, texto));
@@ -445,6 +478,7 @@ class AppState extends ChangeNotifier {
 
   void setActiveTab(ActiveTab tab) {
     _activeTab = tab;
+    if (tab == ActiveTab.atividades) _marcarAtividadesComoVistas();
     notifyListeners();
   }
 
