@@ -62,9 +62,8 @@ class AppState extends ChangeNotifier {
   AppThemeMode _themeMode = AppThemeMode.noir;
   ActiveTab _activeTab = ActiveTab.inicio;
   String _searchQuery = '';
-  String? _selectedLetter;
-  StatusMidia? _statusFilter;
-  SortOption _sortBy = SortOption.alphabetical;
+  StatusMidia? _statusFilter = StatusMidia.fila;
+  SortOption _sortBy = SortOption.recentlyAdded;
 
   SharedPreferences? _prefs;
 
@@ -88,7 +87,6 @@ class AppState extends ChangeNotifier {
   String? get emailLembrado => _prefs?.getString(_kEmailLembradoKey);
   ActiveTab get activeTab => _activeTab;
   String get searchQuery => _searchQuery;
-  String? get selectedLetter => _selectedLetter;
   StatusMidia? get statusFilter => _statusFilter;
   SortOption get sortBy => _sortBy;
 
@@ -455,11 +453,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setSelectedLetter(String? letter) {
-    _selectedLetter = letter;
-    notifyListeners();
-  }
-
   void setStatusFilter(StatusMidia? status) {
     _statusFilter = status;
     notifyListeners();
@@ -505,10 +498,6 @@ class AppState extends ChangeNotifier {
   List<Midia> get filteredMidias {
     var resultado = _midias.where((midia) {
       if (_statusFilter != null && midia.status != _statusFilter) return false;
-      if (_selectedLetter != null) {
-        final primeiraLetra = midia.titulo.trim().isNotEmpty ? midia.titulo.trim()[0].toUpperCase() : '';
-        if (primeiraLetra != _selectedLetter) return false;
-      }
       if (_searchQuery.trim().isNotEmpty) {
         if (!midia.titulo.toLowerCase().contains(_searchQuery.toLowerCase())) return false;
       }

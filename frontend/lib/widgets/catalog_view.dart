@@ -8,9 +8,8 @@ import 'midia_card.dart';
 class CatalogView extends StatelessWidget {
   final AppColors colors;
   final List<Midia> filteredMidias;
-  final String? selectedLetter;
+  final StatusMidia? statusFilter;
   final String searchQuery;
-  final VoidCallback onClearLetter;
   final ValueChanged<Midia> onSelectMidia;
   final VoidCallback onOpenAddModal;
 
@@ -18,12 +17,29 @@ class CatalogView extends StatelessWidget {
     super.key,
     required this.colors,
     required this.filteredMidias,
-    required this.selectedLetter,
+    required this.statusFilter,
     required this.searchQuery,
-    required this.onClearLetter,
     required this.onSelectMidia,
     required this.onOpenAddModal,
   });
+
+  /// Cabeçalho da grade: acompanha a aba de status selecionada ("8 na fila",
+  /// "3 assistidos", ...) em vez de um rótulo fixo.
+  String _tituloSecao() {
+    final total = filteredMidias.length;
+    switch (statusFilter) {
+      case StatusMidia.fila:
+        return '$total ${total == 1 ? 'título' : 'títulos'} na fila';
+      case StatusMidia.assistindo:
+        return '$total ${total == 1 ? 'título' : 'títulos'} assistindo';
+      case StatusMidia.assistido:
+        return '$total ${total == 1 ? 'título' : 'títulos'} ${total == 1 ? 'assistido' : 'assistidos'}';
+      case StatusMidia.desistido:
+        return '$total ${total == 1 ? 'título' : 'títulos'} ${total == 1 ? 'desistência' : 'desistências'}';
+      case null:
+        return '$total ${total == 1 ? 'título' : 'títulos'}';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,29 +51,9 @@ class CatalogView extends StatelessWidget {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           sliver: SliverToBoxAdapter(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      'Catálogo da Dupla',
-                      style: AppText.body(color: colors.textSecondary, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.5),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '(${filteredMidias.length} ${filteredMidias.length == 1 ? 'título' : 'títulos'})',
-                      style: AppText.body(color: colors.textMuted, fontSize: 11, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-                if (selectedLetter != null)
-                  GestureDetector(
-                    onTap: onClearLetter,
-                    child: Text('Limpar letra ($selectedLetter)',
-                        style: AppText.body(color: colors.accentSoft, fontSize: 11, fontWeight: FontWeight.w600)),
-                  ),
-              ],
+            child: Text(
+              _tituloSecao(),
+              style: AppText.display(color: colors.textPrimary, fontSize: 17, fontWeight: FontWeight.w800),
             ),
           ),
         ),
