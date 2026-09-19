@@ -11,8 +11,13 @@ public interface TemporadaRepository extends JpaRepository<Temporada, Long> {
     /**
      * "Especiais" (numero 0) sempre por último, mesmo sendo numericamente o
      * menor - convenção usual de apps de tracking (Trakt, Netflix, ...).
+     *
+     * Sem `distinct` de propósito: o Hibernate 6+ já deduplica a entidade raiz
+     * de um join fetch de coleção, e `select distinct` + `order by case ...`
+     * é erro no PostgreSQL ("ORDER BY expressions must appear in select list")
+     * - o H2 do ambiente de dev aceita, então isso só quebrava em produção.
      */
-    @Query("select distinct t from Temporada t join fetch t.episodios where t.midia.id = :midiaId " +
+    @Query("select t from Temporada t join fetch t.episodios where t.midia.id = :midiaId " +
            "order by case when t.numero = 0 then 1 else 0 end, t.numero")
     List<Temporada> findByMidiaIdComEpisodiosOrderByNumero(@Param("midiaId") Long midiaId);
 }

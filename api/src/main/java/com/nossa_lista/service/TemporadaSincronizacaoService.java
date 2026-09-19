@@ -43,13 +43,17 @@ public class TemporadaSincronizacaoService {
             return List.of();
         }
         try {
-            return salvar(midia.getId(), externas);
+            salvar(midia.getId(), externas);
         } catch (DataIntegrityViolationException ex) {
             // Dois membros da lista abriram a mesma mídia nunca sincronizada ao
             // mesmo tempo - a UNIQUE(midia_id, numero) rejeitou o segundo INSERT.
-            // Em vez de propagar esse 500 raro, lê o que o primeiro já gravou.
-            return temporadaRepository.findByMidiaIdComEpisodiosOrderByNumero(midia.getId());
+            // Em vez de propagar esse 500 raro, lê o que o primeiro já gravou
+            // (o retorno abaixo já cobre isso).
         }
+        // Sempre relê pela query ordenada, em vez de devolver o que salvar()
+        // acabou de gravar: aquilo sai na ordem do provedor (o TMDB manda
+        // "Especiais", temporada 0, primeiro), e só a query põe Especiais por último.
+        return temporadaRepository.findByMidiaIdComEpisodiosOrderByNumero(midia.getId());
     }
 
     @Transactional

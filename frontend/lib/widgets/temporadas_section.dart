@@ -12,15 +12,19 @@ import 'common.dart';
 class TemporadasSection extends StatefulWidget {
   final AppColors colors;
   final bool carregando;
+  final bool erro;
   final List<Temporada> temporadas;
   final ValueChanged<Episodio> onToggleEpisodio;
+  final VoidCallback onTentarNovamente;
 
   const TemporadasSection({
     super.key,
     required this.colors,
     required this.carregando,
+    required this.erro,
     required this.temporadas,
     required this.onToggleEpisodio,
+    required this.onTentarNovamente,
   });
 
   @override
@@ -36,6 +40,33 @@ class _TemporadasSectionState extends State<TemporadasSection> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(child: CircularProgressIndicator(color: widget.colors.accent)),
+      );
+    }
+    if (widget.erro && widget.temporadas.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: InkWell(
+          onTap: widget.onTentarNovamente,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: widget.colors.surfaceAlt,
+              border: Border.all(color: widget.colors.border),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.refresh, size: 18, color: widget.colors.accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Não foi possível carregar os episódios. Toque para tentar de novo.',
+                      style: AppText.body(color: widget.colors.textSecondary, fontSize: 12.5)),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
     if (widget.temporadas.isEmpty) return const SizedBox.shrink();

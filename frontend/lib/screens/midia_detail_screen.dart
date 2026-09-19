@@ -32,6 +32,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
 
   List<Temporada>? _temporadas;
   bool _carregandoTemporadas = true;
+  bool _erroTemporadas = false;
   StreamSubscription<int>? _episodiosAtualizadosSubscription;
 
   @override
@@ -79,10 +80,14 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
       if (mounted) setState(() => _carregandoTemporadas = false);
       return;
     }
+    if (mounted && _erroTemporadas) setState(() => _carregandoTemporadas = true);
     final lista = await context.read<AppState>().listarTemporadas(widget.midiaId);
     if (!mounted) return;
     setState(() {
-      _temporadas = lista ?? [];
+      // Falha (null) não pode virar "sem temporadas": foi assim que um erro
+      // do servidor ficou invisível, com a seção simplesmente sumindo.
+      _temporadas = lista ?? _temporadas ?? [];
+      _erroTemporadas = lista == null;
       _carregandoTemporadas = false;
     });
   }
@@ -298,8 +303,10 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
                     TemporadasSection(
                       colors: colors,
                       carregando: _carregandoTemporadas,
+                      erro: _erroTemporadas,
                       temporadas: _temporadas ?? const [],
                       onToggleEpisodio: _alternarEpisodio,
+                      onTentarNovamente: _carregarTemporadas,
                     ),
                   ],
                   const Divider(height: 24),
