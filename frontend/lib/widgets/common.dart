@@ -15,12 +15,17 @@ class NetworkPoster extends StatefulWidget {
   final BorderRadius? borderRadius;
   final AppColors colors;
 
+  /// Qual parte da imagem fica visível quando `fit` recorta (ex: pôster em
+  /// pé num espaço largo) - o padrão, centro, costuma mostrar só o miolo.
+  final Alignment alignment;
+
   const NetworkPoster({
     super.key,
     required this.url,
     required this.colors,
     this.fit = BoxFit.cover,
     this.borderRadius,
+    this.alignment = Alignment.center,
   });
 
   @override
@@ -48,6 +53,7 @@ class _NetworkPosterState extends State<NetworkPoster> {
     final image = Image.network(
       src,
       fit: widget.fit,
+      alignment: widget.alignment,
       errorBuilder: (context, error, stackTrace) {
         if (!_hasError) {
           WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -130,12 +130,15 @@ class AccountView extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           SizedBox(
-            height: 180,
+            // Um pôster em pé (2:3) num banner largo sempre perde altura: mais
+            // alto e alinhado ao topo mostra a parte reconhecível do pôster
+            // (rosto/título) em vez de só o miolo, que era o que aparecia cortado.
+            height: 260,
             width: double.infinity,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                NetworkPoster(url: capaUrl, colors: colors),
+                NetworkPoster(url: capaUrl, colors: colors, alignment: Alignment.topCenter),
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
