@@ -17,7 +17,7 @@ de convite, e sincronização de filmes/séries/animes com o backend.
   individual (1 a 5) e comentários por título, busca por texto, filtro por
   letra inicial e por status, e ordenação (alfabética, nota, recentes).
 - **Adicionar título** — busca externa (TMDB/OMDb/AniList, via API) com
-  confirmação, ou cadastro manual (`AddMidiaModal`).
+  confirmação (`AddMidiaModal`).
 - Tema claro/escuro próprio do app ("noir"/"blush", `toggleTheme`), preferência
   salva localmente com `shared_preferences`.
 

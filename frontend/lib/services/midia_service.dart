@@ -22,27 +22,6 @@ class MidiaService {
     return Midia.fromJson(json as Map<String, dynamic>);
   }
 
-  Future<Midia> adicionarManual({
-    required TipoMidia tipo,
-    required String titulo,
-    String? tituloOriginal,
-    String? sinopse,
-    String? capaUrl,
-    int? ano,
-    int? duracaoMinutos,
-  }) async {
-    final json = await _api.post('/midias/manual', body: {
-      'tipo': tipoMidiaToApi(tipo),
-      'titulo': titulo,
-      if (tituloOriginal != null && tituloOriginal.isNotEmpty) 'tituloOriginal': tituloOriginal,
-      if (sinopse != null && sinopse.isNotEmpty) 'sinopse': sinopse,
-      if (capaUrl != null && capaUrl.isNotEmpty) 'capaUrl': capaUrl,
-      if (ano != null) 'ano': ano,
-      if (duracaoMinutos != null) 'duracaoMinutos': duracaoMinutos,
-    });
-    return Midia.fromJson(json as Map<String, dynamic>);
-  }
-
   Future<List<Midia>> listar({StatusMidia? status}) async {
     final json = await _api.get(
       '/midias',

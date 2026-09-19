@@ -1,6 +1,6 @@
 # Nossa Lista — API
 
-Backend de um app para casais/duplas organizarem juntos o que querem assistir: um cria uma lista, envia um código para o parceiro entrar, e os dois adicionam filmes, séries e animes, avaliam individualmente (1 a 5) e comentam. Os dados de capa/sinopse são buscados automaticamente em fontes externas (com fallback entre elas), com opção de cadastro manual quando nada é encontrado.
+Backend de um app para casais/duplas organizarem juntos o que querem assistir: um cria uma lista, envia um código para o parceiro entrar, e os dois adicionam filmes, séries e animes, avaliam individualmente (1 a 5) e comentam. Os dados de capa/sinopse são buscados automaticamente em fontes externas (com fallback entre elas).
 
 Cliente oficial: o app Flutter em [`../frontend`](../frontend).
 
@@ -79,9 +79,8 @@ No perfil `dev`, `JWT_SECRET` tem um valor padrão só para desenvolvimento loca
 
 1. **Cadastro/login** — cada pessoa cria sua própria conta (`POST /auth/register`) e recebe um token JWT. Login subsequente é `POST /auth/login`. O token vai no header `Authorization: Bearer <token>` em toda rota protegida.
 2. **Criar ou entrar numa lista** — uma pessoa cria a lista (`POST /listas`) e recebe um `codigoConvite`. A outra usa `POST /listas/entrar` com esse código. Cada lista tem no máximo **2 membros**, e cada usuário só pode participar de **1 lista por vez**.
-3. **Adicionar um título** — duas formas:
+3. **Adicionar um título** — somente por busca externa:
    - **Busca externa**: `GET /midias/buscar-externo?titulo=...&tipo=FILME|SERIE|ANIME` retorna candidatos (sem salvar nada); a pessoa escolhe um e confirma com `POST /midias/externo`, que busca os dados completos na fonte escolhida e persiste.
-   - **Manual**: `POST /midias/manual`, preenchendo os campos à mão (usado quando a busca não encontra nada).
 4. **Organizar** — cada mídia tem um `status` (`FILA` → `ASSISTINDO` → `ASSISTIDO`/`DESISTIDO`), alterado via `PATCH /midias/{id}/status`. Ao marcar como `ASSISTIDO`, a data é registrada automaticamente com o momento atual, mas pode ser informada manualmente (campo opcional `dataAssistido`) para o caso de estar cadastrando um título assistido em outra ocasião; datas no futuro são rejeitadas.
 5. **Avaliar e comentar** — cada membro da lista avalia individualmente de 1 a 5 (`PUT /midias/{id}/notas`, um valor por pessoa por mídia — reavaliar atualiza a nota, não duplica) e pode deixar comentários (`POST /midias/{id}/comentarios`), formando uma linha do tempo de comentários por título.
 
@@ -118,7 +117,6 @@ Todas as rotas abaixo têm o prefixo `/api`. As marcadas com 🔒 exigem `Author
 |---|---|---|
 | GET | `/midias/buscar-externo?titulo=&tipo=` | Busca em TMDB → OMDb → AniList (nessa ordem, primeiro que achar resultado vence; anime só é buscado na AniList). Não salva nada, devolve uma lista de candidatos. |
 | POST | `/midias/externo` | Persiste a mídia escolhida a partir de um resultado da busca (`origem`, `idExterno`, `tipo`). Busca os dados completos na fonte antes de salvar. `400` se esse título já foi adicionado à lista. |
-| POST | `/midias/manual` | Cadastra manualmente (`tipo`, `titulo` obrigatórios; `tituloOriginal`, `sinopse`, `capaUrl`, `ano` opcionais). |
 | GET | `/midias?status=` | Lista as mídias da lista do usuário, mais recentes primeiro. `status` opcional (`FILA`, `ASSISTINDO`, `ASSISTIDO`, `DESISTIDO`) filtra por tag. |
 | GET | `/midias/{id}` | Detalhe de uma mídia, com as notas de cada membro embutidas. |
 | PATCH | `/midias/{id}/status` | Atualiza o status (`status` obrigatório). Marcar como `ASSISTIDO` grava a data automaticamente (momento atual) a menos que `dataAssistido` (opcional, ISO-8601) seja informado — útil para reeditar a data ou cadastrar um título assistido antes; `400` se a data informada for no futuro. Sair de `ASSISTIDO` limpa essa data. |
@@ -132,7 +130,7 @@ Todas as rotas abaixo têm o prefixo `/api`. As marcadas com 🔒 exigem `Author
 
 - **Usuario** — conta de login. `role` (`USER`/`ADMIN`), `ativo` (controla se consegue logar/usar tokens existentes — hoje todo mundo nasce ativo, não há endpoint de desativação ainda).
 - **Lista** — a lista compartilhada da dupla. Tem um `codigoConvite` único de 8 caracteres (sem `0/O/1/I/L`, pra evitar confusão na hora de digitar).
-- **Midia** — um filme, série ou anime dentro de uma lista (`tipo`: `FILME`/`SERIE`/`ANIME`). Guarda de onde veio o dado (`origem`: `MANUAL`/`TMDB`/`OMDB`/`ANILIST`) e o id na fonte externa, para não importar o mesmo título duas vezes.
+- **Midia** — um filme, série ou anime dentro de uma lista (`tipo`: `FILME`/`SERIE`/`ANIME`). Guarda de onde veio o dado (`origem`: `TMDB`/`OMDB`/`ANILIST`; `MANUAL` só existe em registros antigos, o cadastro manual foi removido) e o id na fonte externa, para não importar o mesmo título duas vezes.
 - **Nota** — nota de 1 a 5 de um usuário para uma mídia (uma por pessoa por título).
 - **Comentario** — comentário de texto livre, vários por mídia, ordenados por data.
 

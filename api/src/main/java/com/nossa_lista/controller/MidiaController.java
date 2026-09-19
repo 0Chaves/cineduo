@@ -46,13 +46,6 @@ public class MidiaController {
         return ResponseEntity.status(HttpStatus.CREATED).body(paraDTO(midia));
     }
 
-    @PostMapping("/manual")
-    public ResponseEntity<MidiaResponseDTO> adicionarManual(@Valid @RequestBody MidiaManualRequestDTO dto,
-                                                              @AuthenticationPrincipal Usuario usuarioAtual) {
-        Midia midia = midiaService.adicionarManual(dto, usuarioAtual);
-        return ResponseEntity.status(HttpStatus.CREATED).body(paraDTO(midia));
-    }
-
     @GetMapping
     public List<MidiaResponseDTO> listar(@RequestParam(required = false) StatusMidia status,
                                           @AuthenticationPrincipal Usuario usuarioAtual) {

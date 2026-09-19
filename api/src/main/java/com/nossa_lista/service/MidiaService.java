@@ -7,7 +7,6 @@ import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.BackfillDuracaoItemDTO;
 import com.nossa_lista.dto.BackfillDuracaoResponseDTO;
 import com.nossa_lista.dto.MidiaEscolhaRequestDTO;
-import com.nossa_lista.dto.MidiaManualRequestDTO;
 import com.nossa_lista.dto.ResultadoBuscaCatalogoDTO;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.StatusMidia;
@@ -80,29 +79,6 @@ public class MidiaService {
                 .duracaoMinutos(resultado.duracaoMinutos())
                 .origem(resultado.origem())
                 .idExterno(resultado.idExterno())
-                .adicionadoPor(usuarioAtual)
-                .build();
-
-        midia = midiaRepository.save(midia);
-        listaEventBroker.midiaAtualizada(lista.getId());
-        atividadeService.midiaAdicionada(midia, usuarioAtual);
-        return midia;
-    }
-
-    @Transactional
-    public Midia adicionarManual(MidiaManualRequestDTO dto, Usuario usuarioAtual) {
-        Lista lista = listaService.buscarMinhaLista(usuarioAtual);
-
-        Midia midia = Midia.builder()
-                .lista(lista)
-                .tipo(dto.tipo())
-                .titulo(dto.titulo())
-                .tituloOriginal(dto.tituloOriginal())
-                .sinopse(dto.sinopse())
-                .capaUrl(dto.capaUrl())
-                .ano(dto.ano())
-                .duracaoMinutos(dto.duracaoMinutos())
-                .origem(OrigemMidia.MANUAL)
                 .adicionadoPor(usuarioAtual)
                 .build();
 

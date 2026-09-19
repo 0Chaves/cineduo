@@ -15,8 +15,7 @@ import java.util.List;
  * Orquestra os ProvedorCatalogo (ordem fixada pelos @Order de cada implementação:
  * TMDB -> OMDb -> AniList). Roda perfeitamente sem nenhuma chave configurada: TMDB/OMDb
  * ficam indisponíveis e são pulados, AniList (sem chave) cobre animes, e uma busca de
- * filme/série sem nenhuma chave configurada devolve lista vazia - o cliente então
- * oferece o cadastro manual.
+ * filme/série sem nenhuma chave configurada devolve lista vazia.
  */
 @Service
 @RequiredArgsConstructor

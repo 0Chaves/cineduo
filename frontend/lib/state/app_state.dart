@@ -364,30 +364,6 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  Future<bool> adicionarMidiaManual({
-    required TipoMidia tipo,
-    required String titulo,
-    String? tituloOriginal,
-    String? sinopse,
-    String? capaUrl,
-    int? ano,
-    int? duracaoMinutos,
-  }) async {
-    final midia = await _executar(() => _midiaService.adicionarManual(
-          tipo: tipo,
-          titulo: titulo,
-          tituloOriginal: tituloOriginal,
-          sinopse: sinopse,
-          capaUrl: capaUrl,
-          ano: ano,
-          duracaoMinutos: duracaoMinutos,
-        ));
-    if (midia == null) return false;
-    _midias = [midia, ..._midias];
-    notifyListeners();
-    return true;
-  }
-
   Future<bool> atualizarStatusMidia(int id, StatusMidia status, {DateTime? dataAssistido}) async {
     final atualizada = await _executar(() => _midiaService.atualizarStatus(id, status, dataAssistido: dataAssistido));
     if (atualizada == null) return false;
