@@ -7,6 +7,7 @@ import com.nossa_lista.enums.StatusMidia;
 import com.nossa_lista.enums.TipoMidia;
 import com.nossa_lista.service.CatalogoService;
 import com.nossa_lista.service.ComentarioService;
+import com.nossa_lista.service.EpisodioService;
 import com.nossa_lista.service.MidiaService;
 import com.nossa_lista.service.NotaService;
 import jakarta.validation.Valid;
@@ -31,6 +32,7 @@ public class MidiaController {
     private final CatalogoService catalogoService;
     private final NotaService notaService;
     private final ComentarioService comentarioService;
+    private final EpisodioService episodioService;
 
     @GetMapping("/buscar-externo")
     public List<ResultadoBuscaCatalogoDTO> buscarExterno(@RequestParam String titulo, @RequestParam TipoMidia tipo) {
@@ -100,7 +102,28 @@ public class MidiaController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/{id}/temporadas")
+    public List<TemporadaResponseDTO> listarTemporadas(@PathVariable Long id, @AuthenticationPrincipal Usuario usuarioAtual) {
+        return episodioService.listar(id, usuarioAtual).stream().map(TemporadaResponseDTO::from).toList();
+    }
+
+    @PatchMapping("/{id}/episodios/{episodioId}")
+    public EpisodioMarcarResponseDTO marcarEpisodio(@PathVariable Long id, @PathVariable Long episodioId,
+                                                      @Valid @RequestBody EpisodioMarcarRequestDTO dto,
+                                                      @AuthenticationPrincipal Usuario usuarioAtual) {
+        var resultado = episodioService.marcar(id, episodioId, dto.assistido(), usuarioAtual);
+        return new EpisodioMarcarResponseDTO(EpisodioResponseDTO.from(resultado.episodio()), paraDTO(resultado.midia()));
+    }
+
+    @PostMapping("/{id}/episodios/marcar-todos")
+    public EpisodioMarcarTodosResponseDTO marcarTodosEpisodios(@PathVariable Long id, @AuthenticationPrincipal Usuario usuarioAtual) {
+        Midia midia = episodioService.marcarTodos(id, usuarioAtual);
+        var temporadas = episodioService.listar(id, usuarioAtual).stream().map(TemporadaResponseDTO::from).toList();
+        return new EpisodioMarcarTodosResponseDTO(paraDTO(midia), temporadas);
+    }
+
     private MidiaResponseDTO paraDTO(Midia midia) {
-        return MidiaResponseDTO.from(midia, midiaService.listarNotas(midia.getId()));
+        int minutosEpisodios = midia.suportaEpisodios() ? episodioService.somarMinutosAssistidos(midia.getId()) : 0;
+        return MidiaResponseDTO.from(midia, midiaService.listarNotas(midia.getId()), minutosEpisodios);
     }
 }

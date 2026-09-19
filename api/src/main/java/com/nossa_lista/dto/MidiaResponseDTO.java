@@ -24,9 +24,10 @@ public record MidiaResponseDTO(
         String idExterno,
         UsuarioResponseDTO adicionadoPor,
         List<NotaResponseDTO> notas,
+        int minutosEpisodiosAssistidos,
         LocalDateTime criadoEm
 ) {
-    public static MidiaResponseDTO from(Midia midia, List<Nota> notas) {
+    public static MidiaResponseDTO from(Midia midia, List<Nota> notas, int minutosEpisodiosAssistidos) {
         return new MidiaResponseDTO(
                 midia.getId(),
                 midia.getTipo(),
@@ -42,6 +43,7 @@ public record MidiaResponseDTO(
                 midia.getIdExterno(),
                 UsuarioResponseDTO.from(midia.getAdicionadoPor()),
                 notas.stream().map(NotaResponseDTO::from).toList(),
+                minutosEpisodiosAssistidos,
                 midia.getCriadoEm()
         );
     }

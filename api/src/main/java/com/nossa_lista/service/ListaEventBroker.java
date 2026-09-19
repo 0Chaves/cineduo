@@ -40,6 +40,10 @@ public class ListaEventBroker {
         enviar(listaId, "comentario-atualizado", Map.of("midiaId", midiaId));
     }
 
+    public void episodiosAtualizados(Long listaId, Long midiaId) {
+        enviar(listaId, "episodios-atualizados", Map.of("midiaId", midiaId));
+    }
+
     public void atividadeCriada(Long listaId) {
         enviar(listaId, "atividade-criada", Map.of());
     }

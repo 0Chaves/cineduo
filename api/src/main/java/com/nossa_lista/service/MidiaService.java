@@ -125,6 +125,16 @@ public class MidiaService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
 
         Midia midia = buscarComPermissao(midiaId, usuarioAtual);
+
+        // Mídia com tracking de episódio não pode pular direto pra ASSISTIDO
+        // por aqui - os episódios são a fonte de verdade desse status (ver
+        // EpisodioService.marcarTodos). O app nunca deveria de fato disparar
+        // isso (intercepta o clique em "Assistido" antes), mas protege a API
+        // contra um cliente que pule essa etapa.
+        if (novoStatus == StatusMidia.ASSISTIDO && midia.suportaEpisodios() && midia.getStatus() != StatusMidia.ASSISTIDO) {
+            throw new RegraDeNegocioException("Esta mídia tem episódios: marque-os como assistidos para concluir.");
+        }
+
         boolean statusMudou = midia.getStatus() != novoStatus;
         midia.setStatus(novoStatus);
         if (novoStatus == StatusMidia.ASSISTIDO) {

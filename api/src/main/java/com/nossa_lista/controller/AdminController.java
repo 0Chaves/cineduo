@@ -2,7 +2,9 @@ package com.nossa_lista.controller;
 
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.BackfillDuracaoResponseDTO;
+import com.nossa_lista.dto.BackfillEpisodiosResponseDTO;
 import com.nossa_lista.enums.UserRole;
+import com.nossa_lista.service.EpisodioService;
 import com.nossa_lista.service.MidiaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -22,11 +24,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
 
     private final MidiaService midiaService;
+    private final EpisodioService episodioService;
 
     @PostMapping("/midias/backfill-duracao")
     public BackfillDuracaoResponseDTO backfillDuracao(@AuthenticationPrincipal Usuario usuarioAtual) {
         exigirAdmin(usuarioAtual);
         return midiaService.backfillDuracao();
+    }
+
+    @PostMapping("/midias/backfill-episodios")
+    public BackfillEpisodiosResponseDTO backfillEpisodios(@AuthenticationPrincipal Usuario usuarioAtual) {
+        exigirAdmin(usuarioAtual);
+        return episodioService.backfillEpisodios();
     }
 
     private void exigirAdmin(Usuario usuarioAtual) {

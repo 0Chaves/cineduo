@@ -8,6 +8,7 @@ import '../models/api_exception.dart';
 import '../models/atividade.dart';
 import '../models/lista.dart';
 import '../models/midia.dart';
+import '../models/temporada.dart';
 import '../models/usuario.dart';
 import '../services/api_client.dart';
 import '../services/atividade_service.dart';
@@ -15,6 +16,7 @@ import '../services/auth_service.dart';
 import '../services/lista_evento_service.dart';
 import '../services/lista_service.dart';
 import '../services/midia_service.dart';
+import '../services/temporada_service.dart';
 import '../services/token_storage.dart';
 import '../services/usuario_service.dart';
 
@@ -44,6 +46,7 @@ class AppState extends ChangeNotifier {
   late final MidiaService _midiaService = MidiaService(_api);
   late final AtividadeService _atividadeService = AtividadeService(_api);
   late final UsuarioService _usuarioService = UsuarioService(_api);
+  late final TemporadaService _temporadaService = TemporadaService(_api);
   late final ListaEventoService _eventoService = ListaEventoService(_tokenStorage);
   StreamSubscription<ListaEvento>? _eventoSubscription;
 
@@ -53,6 +56,12 @@ class AppState extends ChangeNotifier {
   /// atualizar em tempo real sem precisar fechar e reabrir.
   final _comentariosAtualizadosController = StreamController<int>.broadcast();
   Stream<int> get comentariosAtualizados => _comentariosAtualizadosController.stream;
+
+  /// Emite o id da mídia sempre que um episódio dela é marcado/desmarcado por
+  /// qualquer membro da lista - a tela de detalhes escuta isso pra recarregar
+  /// as temporadas em tempo real, mesmo padrão de comentariosAtualizados.
+  final _episodiosAtualizadosController = StreamController<int>.broadcast();
+  Stream<int> get episodiosAtualizados => _episodiosAtualizadosController.stream;
 
   Usuario? _usuarioAtual;
   Lista? _minhaLista;
@@ -105,6 +114,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _desconectarEventos();
     _comentariosAtualizadosController.close();
+    _episodiosAtualizadosController.close();
     super.dispose();
   }
 
@@ -115,6 +125,8 @@ class AppState extends ChangeNotifier {
           _atualizarMidiasEmTempoReal();
         case 'comentario-atualizado':
           if (evento.midiaId != null) _comentariosAtualizadosController.add(evento.midiaId!);
+        case 'episodios-atualizados':
+          if (evento.midiaId != null) _episodiosAtualizadosController.add(evento.midiaId!);
         case 'atividade-criada':
           _atualizarAtividadesEmTempoReal();
       }
@@ -407,6 +419,26 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  // ---- Temporadas / episódios ----
+
+  Future<List<Temporada>?> listarTemporadas(int midiaId) => _executar(() => _temporadaService.listar(midiaId));
+
+  Future<Episodio?> marcarEpisodio(int midiaId, int episodioId, bool assistido) async {
+    final resultado = await _executar(() => _temporadaService.marcarEpisodio(midiaId, episodioId, assistido));
+    if (resultado == null) return null;
+    _midias = _midias.map((m) => m.id == midiaId ? resultado.midia : m).toList();
+    notifyListeners();
+    return resultado.episodio;
+  }
+
+  Future<List<Temporada>?> marcarTodosEpisodios(int midiaId) async {
+    final resultado = await _executar(() => _temporadaService.marcarTodos(midiaId));
+    if (resultado == null) return null;
+    _midias = _midias.map((m) => m.id == midiaId ? resultado.midia : m).toList();
+    notifyListeners();
+    return resultado.temporadas;
+  }
+
   // ---- Atividades ----
 
   Future<void> _carregarAtividadesSilenciosamente() async {
@@ -503,12 +535,16 @@ class AppState extends ChangeNotifier {
         for (final status in StatusMidia.values) status: _midias.where((m) => m.status == status).length,
       };
 
-  /// Soma a duração (em minutos) de toda mídia já assistida - mídias sem
-  /// duração cadastrada (nenhum provedor retornou o dado, ou foi adicionada
-  /// manualmente sem informar) entram como 0 na soma.
-  int get minutosAssistidosTotais => _midias
-      .where((m) => m.status == StatusMidia.assistido)
-      .fold(0, (soma, m) => soma + (m.duracaoMinutos ?? 0));
+  /// Soma a duração (em minutos) de tudo já assistido. Séries/animes contam
+  /// pelos episódios individualmente marcados (inclusive progresso parcial de
+  /// uma série ainda "Assistindo") - não pela duração de 1 episódio × mídia
+  /// inteira, que sempre subestimava o total de uma série/anime completo.
+  /// Filmes e mídia manual (sem tracking de episódio) continuam somando a
+  /// duração total só quando o status é "Assistido".
+  int get minutosAssistidosTotais => _midias.fold(0, (soma, m) {
+        if (m.suportaEpisodios) return soma + m.minutosEpisodiosAssistidos;
+        return soma + (m.status == StatusMidia.assistido ? (m.duracaoMinutos ?? 0) : 0);
+      });
 
   int get totalMidiasAssistidas => totalCounts[StatusMidia.assistido] ?? 0;
 

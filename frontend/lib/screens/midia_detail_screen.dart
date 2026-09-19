@@ -4,36 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/midia.dart';
+import '../models/temporada.dart';
 import '../models/usuario.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
-import 'common.dart';
+import '../widgets/common.dart';
+import '../widgets/temporadas_section.dart';
 
-Future<void> showMidiaDetailModal({
-  required BuildContext context,
-  required AppColors colors,
-  required int midiaId,
-}) {
-  return showModalBottomSheet(
-    context: context,
-    backgroundColor: Colors.transparent,
-    isScrollControlled: true,
-    builder: (context) => _MidiaDetailModalContent(colors: colors, midiaId: midiaId),
-  );
-}
-
-class _MidiaDetailModalContent extends StatefulWidget {
+class MidiaDetailScreen extends StatefulWidget {
   final AppColors colors;
   final int midiaId;
 
-  const _MidiaDetailModalContent({required this.colors, required this.midiaId});
+  const MidiaDetailScreen({super.key, required this.colors, required this.midiaId});
 
   @override
-  State<_MidiaDetailModalContent> createState() => _MidiaDetailModalContentState();
+  State<MidiaDetailScreen> createState() => _MidiaDetailScreenState();
 }
 
-class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
+class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
   List<Comentario>? _comentarios;
   bool _carregandoComentarios = true;
   bool _enviandoComentario = false;
@@ -41,25 +30,36 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
   final _comentarioController = TextEditingController();
   StreamSubscription<int>? _comentariosAtualizadosSubscription;
 
+  List<Temporada>? _temporadas;
+  bool _carregandoTemporadas = true;
+  StreamSubscription<int>? _episodiosAtualizadosSubscription;
+
   @override
   void initState() {
     super.initState();
     // Adiado pro pós-frame: chamar um método de AppState aqui direto dispara
-    // notifyListeners() ainda durante a fase de build deste modal (initState
+    // notifyListeners() ainda durante a fase de build desta tela (initState
     // roda no meio do build), o que o Flutter proíbe.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _carregarComentarios());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _carregarComentarios();
+      _carregarTemporadas();
+    });
 
-    // Enquanto o modal está aberto, um comentário adicionado/removido pelo
+    // Enquanto a tela está aberta, um comentário adicionado/removido pelo
     // outro membro da lista chega aqui em tempo real via SSE - sem isso só
-    // apareceria depois de fechar e reabrir o modal.
+    // apareceria depois de fechar e reabrir a tela.
     _comentariosAtualizadosSubscription = context.read<AppState>().comentariosAtualizados.listen((midiaId) {
       if (midiaId == widget.midiaId) _carregarComentarios();
+    });
+    _episodiosAtualizadosSubscription = context.read<AppState>().episodiosAtualizados.listen((midiaId) {
+      if (midiaId == widget.midiaId) _carregarTemporadas();
     });
   }
 
   @override
   void dispose() {
     _comentariosAtualizadosSubscription?.cancel();
+    _episodiosAtualizadosSubscription?.cancel();
     _comentarioController.dispose();
     super.dispose();
   }
@@ -70,6 +70,41 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
     setState(() {
       _comentarios = lista ?? [];
       _carregandoComentarios = false;
+    });
+  }
+
+  Future<void> _carregarTemporadas() async {
+    final midia = _buscarMidia(context.read<AppState>());
+    if (midia == null || !midia.suportaEpisodios) {
+      if (mounted) setState(() => _carregandoTemporadas = false);
+      return;
+    }
+    final lista = await context.read<AppState>().listarTemporadas(widget.midiaId);
+    if (!mounted) return;
+    setState(() {
+      _temporadas = lista ?? [];
+      _carregandoTemporadas = false;
+    });
+  }
+
+  Future<void> _alternarEpisodio(Episodio episodio) async {
+    final app = context.read<AppState>();
+    final atualizado = await app.marcarEpisodio(widget.midiaId, episodio.id, !episodio.assistido);
+    if (!mounted) return;
+    if (atualizado == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(app.erro ?? 'Não foi possível concluir a ação.')));
+      return;
+    }
+    setState(() {
+      _temporadas = _temporadas?.map((t) {
+        if (!t.episodios.any((e) => e.id == atualizado.id)) return t;
+        return Temporada(
+          id: t.id,
+          numero: t.numero,
+          nome: t.nome,
+          episodios: t.episodios.map((e) => e.id == atualizado.id ? atualizado : e).toList(),
+        );
+      }).toList();
     });
   }
 
@@ -172,6 +207,47 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
     );
   }
 
+  /// Série/anime com tracking de episódio: marcar "Assistido" pede confirmação
+  /// com a contagem, já que marca todos os episódios de uma vez. Filme, mídia
+  /// manual, ou série já assistida (reeditar a data) seguem o fluxo antigo.
+  Future<void> _clicarAssistido(Midia midia) async {
+    if (midia.suportaEpisodios && midia.status != StatusMidia.assistido) {
+      final temporadas = _temporadas ?? await context.read<AppState>().listarTemporadas(widget.midiaId) ?? [];
+      final total = temporadas.fold<int>(0, (soma, t) => soma + t.episodios.length);
+      if (total > 0) {
+        final confirmar = await _confirmarMarcarTodos(total);
+        if (confirmar != true || !mounted) return;
+        final atualizadas = await context.read<AppState>().marcarTodosEpisodios(midia.id);
+        if (atualizadas != null && mounted) setState(() => _temporadas = atualizadas);
+        return;
+      }
+    }
+    await _marcarComoAssistido(midia);
+  }
+
+  Future<bool?> _confirmarMarcarTodos(int total) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: widget.colors.surface,
+        title: Text('Marcar como assistido?', style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
+        content: Text('Isso vai marcar os $total episódios como assistidos, continuar?',
+            style: AppText.body(color: widget.colors.textSecondary, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('Cancelar', style: AppText.body(color: widget.colors.textMuted, fontSize: 13)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('Marcar tudo',
+                style: AppText.body(color: widget.colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _executarComFeedback(Future<bool> Function() acao) async {
     final app = context.read<AppState>();
     final ok = await acao();
@@ -199,41 +275,46 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
     final Usuario? parceiro = app.minhaLista?.membros.where((u) => u.id != usuarioAtual.id).firstOrNull;
     final notaParceiro = parceiro != null ? midia.notaDe(parceiro.id)?.nota : null;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.92,
-        minChildSize: 0.5,
-        maxChildSize: 0.96,
-        expand: false,
-        builder: (context, scrollController) {
-          return Container(
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        backgroundColor: colors.background,
+        elevation: 0,
+        iconTheme: IconThemeData(color: colors.textPrimary),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeaderBar(colors, midia),
+                  _buildStatusRow(colors, midia),
+                  _buildRatingRow(colors, minhaNota, parceiro, notaParceiro),
+                  if (midia.suportaEpisodios) ...[
+                    const SizedBox(height: 8),
+                    TemporadasSection(
+                      colors: colors,
+                      carregando: _carregandoTemporadas,
+                      temporadas: _temporadas ?? const [],
+                      onToggleEpisodio: _alternarEpisodio,
+                    ),
+                  ],
+                  const Divider(height: 24),
+                  _carregandoComentarios
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
+                          child: Center(child: CircularProgressIndicator(color: colors.accent)),
+                        )
+                      : _buildComentarios(colors, usuarioAtual),
+                ],
+              ),
             ),
-            child: Column(
-              children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(color: colors.borderStrong, borderRadius: BorderRadius.circular(4)),
-                ),
-                _buildHeaderBar(colors, midia),
-                _buildStatusRow(colors, midia),
-                _buildRatingRow(colors, minhaNota, parceiro, notaParceiro),
-                const Divider(height: 24),
-                Expanded(
-                  child: _carregandoComentarios
-                      ? Center(child: CircularProgressIndicator(color: colors.accent))
-                      : _buildComentarios(colors, usuarioAtual, scrollController),
-                ),
-                _buildComposer(colors),
-              ],
-            ),
-          );
-        },
+          ),
+          SafeArea(top: false, child: _buildComposer(colors)),
+        ],
       ),
     );
   }
@@ -291,10 +372,6 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
             icon: Icon(Icons.delete_outline, color: colors.accent),
             onPressed: () => _confirmarRemover(midia),
           ),
-          IconButton(
-            icon: Icon(Icons.close, color: colors.textSecondary),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
         ],
       ),
     );
@@ -344,11 +421,12 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
               child: InkWell(
                 // Tocar no status que já está ativo não refaz a chamada - só
                 // gastaria requisição. "Assistido" é exceção porque é por ele
-                // que se reedita a data assistida.
+                // que se reedita a data assistida (ou, numa série, se dispara
+                // a confirmação de marcar todos os episódios).
                 onTap: isSelected && status != StatusMidia.assistido
                     ? null
                     : () => status == StatusMidia.assistido
-                        ? _marcarComoAssistido(midia)
+                        ? _clicarAssistido(midia)
                         : _executarComFeedback(() => context.read<AppState>().atualizarStatusMidia(midia.id, status)),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
@@ -410,16 +488,20 @@ class _MidiaDetailModalContentState extends State<_MidiaDetailModalContent> {
     );
   }
 
-  Widget _buildComentarios(AppColors colors, Usuario usuarioAtual, ScrollController scrollController) {
+  Widget _buildComentarios(AppColors colors, Usuario usuarioAtual) {
     final comentarios = _comentarios ?? [];
     if (comentarios.isEmpty) {
-      return Center(
-        child: Text('Nenhum comentário ainda. Seja o primeiro!',
-            style: AppText.body(color: colors.textMuted, fontSize: 12.5)),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Center(
+          child: Text('Nenhum comentário ainda. Seja o primeiro!',
+              style: AppText.body(color: colors.textMuted, fontSize: 12.5)),
+        ),
       );
     }
     return ListView.builder(
-      controller: scrollController,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
       itemCount: comentarios.length,
       itemBuilder: (context, index) {

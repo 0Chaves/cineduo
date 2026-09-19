@@ -78,4 +78,9 @@ public class Midia {
     protected void onCreate() {
         this.criadoEm = LocalDateTime.now();
     }
+
+    /** MANUAL nunca tem tracking de episódio; filme nunca tem, independente da origem. */
+    public boolean suportaEpisodios() {
+        return tipo != TipoMidia.FILME && origem != OrigemMidia.MANUAL;
+    }
 }

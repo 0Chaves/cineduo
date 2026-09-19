@@ -126,6 +126,7 @@ class Midia {
   final String? idExterno;
   final Usuario adicionadoPor;
   final List<Nota> notas;
+  final int minutosEpisodiosAssistidos;
   final String criadoEm;
 
   const Midia({
@@ -143,8 +144,12 @@ class Midia {
     this.idExterno,
     required this.adicionadoPor,
     required this.notas,
+    this.minutosEpisodiosAssistidos = 0,
     required this.criadoEm,
   });
+
+  /// MANUAL nunca tem tracking de episódio; filme nunca tem, independente da origem.
+  bool get suportaEpisodios => tipo != TipoMidia.filme && origem != OrigemMidia.manual;
 
   factory Midia.fromJson(Map<String, dynamic> json) {
     return Midia(
@@ -162,6 +167,7 @@ class Midia {
       idExterno: json['idExterno'] as String?,
       adicionadoPor: Usuario.fromJson(json['adicionadoPor'] as Map<String, dynamic>),
       notas: (json['notas'] as List<dynamic>? ?? []).map((e) => Nota.fromJson(e as Map<String, dynamic>)).toList(),
+      minutosEpisodiosAssistidos: (json['minutosEpisodiosAssistidos'] as num?)?.toInt() ?? 0,
       criadoEm: json['criadoEm'] as String? ?? '',
     );
   }
@@ -190,6 +196,7 @@ class Midia {
       idExterno: idExterno,
       adicionadoPor: adicionadoPor,
       notas: notas ?? this.notas,
+      minutosEpisodiosAssistidos: minutosEpisodiosAssistidos,
       criadoEm: criadoEm,
     );
   }

@@ -2,7 +2,9 @@ package com.nossa_lista.provider;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.nossa_lista.dto.EpisodioExternoDTO;
 import com.nossa_lista.dto.ResultadoBuscaCatalogoDTO;
+import com.nossa_lista.dto.TemporadaExternaDTO;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.TipoMidia;
 import com.nossa_lista.exception.RecursoNaoEncontradoException;
@@ -16,6 +18,7 @@ import org.springframework.web.client.RestClientException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /**
  * API GraphQL pública da AniList, usada especificamente para animes - nem TMDB
@@ -54,6 +57,7 @@ public class AnilistProvedorCatalogo implements ProvedorCatalogo {
                 coverImage { large }
                 startDate { year }
                 duration
+                episodes
               }
             }
             """;
@@ -142,6 +146,44 @@ public class AnilistProvedorCatalogo implements ProvedorCatalogo {
         );
     }
 
+    /**
+     * A AniList não modela temporadas dentro de uma entrada (cada
+     * temporada/parte/sequência é um Media.id separado) e não tem
+     * episódio-a-episódio confiável - só a contagem total. Gera episódios
+     * genéricos numerados; duracaoMinutos fica null de propósito (o fallback
+     * de TemporadaSincronizacaoService usa a duração média já salva na mídia,
+     * evitando duas fontes de verdade pra duração).
+     */
+    @Override
+    public List<TemporadaExternaDTO> buscarTemporadas(String idExterno, TipoMidia tipo) {
+        try {
+            AnilistRequisicao requisicao = new AnilistRequisicao(QUERY_DETALHE, Map.of("id", Long.parseLong(idExterno)));
+            AnilistDetalheResponse resposta = restClient.post()
+                    .uri("")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(requisicao)
+                    .retrieve()
+                    .body(AnilistDetalheResponse.class);
+
+            if (resposta == null || resposta.data() == null || resposta.data().media() == null) {
+                return List.of();
+            }
+
+            Integer episodios = resposta.data().media().episodes();
+            if (episodios == null || episodios <= 0) {
+                return List.of(); // ainda em exibição, ou a AniList não tem esse dado pra este título
+            }
+
+            List<EpisodioExternoDTO> episodiosGenericos = IntStream.rangeClosed(1, episodios)
+                    .mapToObj(n -> new EpisodioExternoDTO(n, "Episódio " + n, null, null, null))
+                    .toList();
+            return List.of(new TemporadaExternaDTO(1, "Temporada 1", episodiosGenericos));
+        } catch (RestClientException ex) {
+            log.warn("Falha ao buscar episódios do anime AniList {}: {}", idExterno, ex.getMessage());
+            return List.of();
+        }
+    }
+
     /** A descrição da AniList pode trazer tags HTML (ex: &lt;br&gt;) mesmo com asHtml: false. */
     private String limparDescricao(String descricao) {
         if (descricao == null) {
@@ -180,7 +222,8 @@ public class AnilistProvedorCatalogo implements ProvedorCatalogo {
             @JsonProperty("description") String description,
             @JsonProperty("coverImage") AnilistCoverImage coverImage,
             @JsonProperty("startDate") AnilistStartDate startDate,
-            @JsonProperty("duration") Integer duration
+            @JsonProperty("duration") Integer duration,
+            @JsonProperty("episodes") Integer episodes
     ) {
     }
 

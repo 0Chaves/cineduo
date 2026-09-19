@@ -3,6 +3,7 @@ package com.nossa_lista.repository;
 import com.nossa_lista.domain.Midia;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.StatusMidia;
+import com.nossa_lista.enums.TipoMidia;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -39,6 +40,11 @@ public interface MidiaRepository extends JpaRepository<Midia, Long> {
     Optional<Midia> findByIdParaAtualizacao(@Param("id") Long id);
 
     boolean existsByListaIdAndOrigemAndIdExterno(Long listaId, OrigemMidia origem, String idExterno);
+
+    /** Usado pelo backfill de episódios: mídias que deveriam ter tracking de episódio mas ainda não foram sincronizadas nenhuma vez. */
+    @Query("select m from Midia m where m.tipo <> :filme and m.origem <> :manual " +
+           "and not exists (select 1 from Temporada t where t.midia = m)")
+    List<Midia> findSeriesEAnimesNaoManuaisSemTemporadas(@Param("filme") TipoMidia filme, @Param("manual") OrigemMidia manual);
 
     /**
      * Mídias importadas (não MANUAL, logo com idExterno) que ainda não têm

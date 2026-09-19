@@ -2,7 +2,9 @@ package com.nossa_lista.provider;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.nossa_lista.dto.EpisodioExternoDTO;
 import com.nossa_lista.dto.ResultadoBuscaCatalogoDTO;
+import com.nossa_lista.dto.TemporadaExternaDTO;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.TipoMidia;
 import com.nossa_lista.exception.RecursoNaoEncontradoException;
@@ -15,7 +17,10 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Fonte primária de busca (filmes/séries). Cobre também animes "ocidentalizados"
@@ -133,6 +138,81 @@ public class TmdbProvedorCatalogo implements ProvedorCatalogo {
         }
     }
 
+    /**
+     * Filmes não têm temporada. Para séries, usa o array `seasons` que a
+     * própria chamada de detalhe já devolve (contagem/nome por temporada) para
+     * descobrir quais temporadas existem, depois busca cada uma
+     * individualmente (é onde vêm os episódios de fato). Uma temporada
+     * falhando não derruba as outras.
+     */
+    @Override
+    public List<TemporadaExternaDTO> buscarTemporadas(String idExterno, TipoMidia tipo) {
+        if (tipo != TipoMidia.SERIE) {
+            return List.of();
+        }
+        try {
+            TmdbItem serie = restClient.get()
+                    .uri(uri -> uri.path("/tv/" + idExterno)
+                            .queryParam("api_key", apiKey)
+                            .queryParam("language", "pt-BR")
+                            .build())
+                    .retrieve()
+                    .body(TmdbItem.class);
+
+            if (serie == null || serie.seasons() == null) {
+                return List.of();
+            }
+
+            return serie.seasons().stream()
+                    .filter(s -> s.seasonNumber() != null && s.episodeCount() != null && s.episodeCount() > 0)
+                    .map(s -> buscarTemporada(idExterno, s))
+                    .filter(Objects::nonNull)
+                    .toList();
+        } catch (RestClientException ex) {
+            log.warn("Falha ao buscar temporadas da série TMDB {}: {}", idExterno, ex.getMessage());
+            return List.of();
+        }
+    }
+
+    private TemporadaExternaDTO buscarTemporada(String idExterno, TmdbSeasonSummary resumo) {
+        try {
+            TmdbSeasonResponse temporada = restClient.get()
+                    .uri(uri -> uri.path("/tv/" + idExterno + "/season/" + resumo.seasonNumber())
+                            .queryParam("api_key", apiKey)
+                            .queryParam("language", "pt-BR")
+                            .build())
+                    .retrieve()
+                    .body(TmdbSeasonResponse.class);
+
+            if (temporada == null || temporada.episodes() == null) {
+                return null;
+            }
+
+            List<EpisodioExternoDTO> episodios = temporada.episodes().stream()
+                    .map(e -> new EpisodioExternoDTO(
+                            e.episodeNumber(),
+                            e.name(),
+                            extrairData(e.airDate()),
+                            e.runtime(),
+                            e.stillPath() != null ? IMAGEM_BASE_URL + e.stillPath() : null))
+                    .toList();
+
+            String nome = StringUtils.hasText(temporada.name()) ? temporada.name() : resumo.name();
+            return new TemporadaExternaDTO(resumo.seasonNumber(), nome, episodios);
+        } catch (RestClientException ex) {
+            log.warn("Falha ao buscar temporada {} da série TMDB {}: {}", resumo.seasonNumber(), idExterno, ex.getMessage());
+            return null; // filtrado depois via Objects::nonNull - uma temporada falhar não derruba as outras
+        }
+    }
+
+    private LocalDate extrairData(String data) {
+        try {
+            return data != null ? LocalDate.parse(data) : null;
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record TmdbBuscaResponse(@JsonProperty("results") List<TmdbItem> results) {
     }
@@ -150,7 +230,33 @@ public class TmdbProvedorCatalogo implements ProvedorCatalogo {
             @JsonProperty("release_date") String releaseDate,
             @JsonProperty("first_air_date") String firstAirDate,
             @JsonProperty("runtime") Integer runtime,
-            @JsonProperty("episode_run_time") List<Integer> episodeRunTime
+            @JsonProperty("episode_run_time") List<Integer> episodeRunTime,
+            @JsonProperty("seasons") List<TmdbSeasonSummary> seasons
+    ) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record TmdbSeasonSummary(
+            @JsonProperty("season_number") Integer seasonNumber,
+            @JsonProperty("name") String name,
+            @JsonProperty("episode_count") Integer episodeCount
+    ) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record TmdbSeasonResponse(
+            @JsonProperty("name") String name,
+            @JsonProperty("episodes") List<TmdbEpisodeItem> episodes
+    ) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record TmdbEpisodeItem(
+            @JsonProperty("episode_number") Integer episodeNumber,
+            @JsonProperty("name") String name,
+            @JsonProperty("air_date") String airDate,
+            @JsonProperty("runtime") Integer runtime,
+            @JsonProperty("still_path") String stillPath
     ) {
     }
 }

@@ -12,8 +12,8 @@ import '../widgets/bottom_navigation.dart';
 import '../widgets/catalog_view.dart';
 import '../widgets/cine_header.dart';
 import '../widgets/filter_modal.dart';
-import '../widgets/midia_detail_modal.dart';
 import '../widgets/our_stories_view.dart';
+import 'midia_detail_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -154,6 +154,6 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _openMidiaDetail(BuildContext context, AppColors colors, Midia midia) {
-    showMidiaDetailModal(context: context, colors: colors, midiaId: midia.id);
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MidiaDetailScreen(colors: colors, midiaId: midia.id)));
   }
 }
