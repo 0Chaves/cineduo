@@ -22,7 +22,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UsuarioService {
 
-    private static final Set<String> CONTENT_TYPES_PERMITIDOS = Set.of("image/jpeg", "image/png", "image/webp");
+    private static final Set<String> CONTENT_TYPES_PERMITIDOS = Set.of("image/jpeg", "image/png", "image/webp", "image/jpg");
 
     private final UsuarioRepository usuarioRepository;
 
@@ -45,6 +45,7 @@ public class UsuarioService {
         String extensao = switch (contentType) {
             case "image/png" -> ".png";
             case "image/webp" -> ".webp";
+            case "image/jpg" -> ".jpg";
             default -> ".jpg";
         };
         String nomeArquivo = "usuario-" + usuarioAtual.getId() + "-" + UUID.randomUUID() + extensao;
