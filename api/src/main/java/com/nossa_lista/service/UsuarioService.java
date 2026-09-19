@@ -11,18 +11,16 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Set;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class UsuarioService {
-
-    private static final Set<String> CONTENT_TYPES_PERMITIDOS = Set.of("image/jpeg", "image/png", "image/webp", "image/jpg");
 
     private final UsuarioRepository usuarioRepository;
 
@@ -37,17 +35,10 @@ public class UsuarioService {
         if (arquivo == null || arquivo.isEmpty()) {
             throw new RegraDeNegocioException("Envie um arquivo de imagem.");
         }
-        String contentType = arquivo.getContentType();
-        if (contentType == null || !CONTENT_TYPES_PERMITIDOS.contains(contentType)) {
+        String extensao = detectarExtensao(arquivo);
+        if (extensao == null) {
             throw new RegraDeNegocioException("Formato de imagem não suportado. Envie um JPEG, PNG ou WEBP.");
         }
-
-        String extensao = switch (contentType) {
-            case "image/png" -> ".png";
-            case "image/webp" -> ".webp";
-            case "image/jpg" -> ".jpg";
-            default -> ".jpg";
-        };
         String nomeArquivo = "usuario-" + usuarioAtual.getId() + "-" + UUID.randomUUID() + extensao;
 
         try {
@@ -64,6 +55,36 @@ public class UsuarioService {
 
         removerArquivoAntigo(avatarAntigo);
         return salvo;
+    }
+
+    /**
+     * Identifica o formato pelos primeiros bytes do arquivo (JPEG, PNG ou
+     * WEBP), ignorando o Content-Type declarado pelo cliente. O tipo declarado
+     * não é confiável: o app mobile manda `application/octet-stream` quando o
+     * arquivo escolhido na galeria não tem extensão reconhecível (comum no
+     * cache do image_picker), e um cliente mal-intencionado poderia declarar
+     * `image/png` para qualquer conteúdo. Devolve null se não for uma das três.
+     */
+    private String detectarExtensao(MultipartFile arquivo) {
+        byte[] inicio = new byte[12];
+        int lidos;
+        try (InputStream in = arquivo.getInputStream()) {
+            lidos = in.readNBytes(inicio, 0, inicio.length);
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Falha ao ler a imagem enviada.", ex);
+        }
+        if (lidos >= 3 && (inicio[0] & 0xFF) == 0xFF && (inicio[1] & 0xFF) == 0xD8 && (inicio[2] & 0xFF) == 0xFF) {
+            return ".jpg";
+        }
+        if (lidos >= 8 && (inicio[0] & 0xFF) == 0x89 && inicio[1] == 'P' && inicio[2] == 'N' && inicio[3] == 'G'
+                && inicio[4] == 0x0D && inicio[5] == 0x0A && inicio[6] == 0x1A && inicio[7] == 0x0A) {
+            return ".png";
+        }
+        if (lidos >= 12 && inicio[0] == 'R' && inicio[1] == 'I' && inicio[2] == 'F' && inicio[3] == 'F'
+                && inicio[8] == 'W' && inicio[9] == 'E' && inicio[10] == 'B' && inicio[11] == 'P') {
+            return ".webp";
+        }
+        return null;
     }
 
     /** Melhor esforço: se o arquivo antigo não puder ser removido, não impede a troca de avatar. */
