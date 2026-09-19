@@ -15,7 +15,12 @@ const _nomesMeses = [
 /// um mês vazio de 30 dias mede 30x isso, e dez dias parados medem o dobro de
 /// cinco. Um dia só passa dessa altura quando o que foi assistido nele não
 /// cabe, já que o card é mais alto que a fatia de um dia.
-const double _alturaDia = 16;
+const double _alturaDia = 26;
+
+/// Folga fixa depois de cada dia com sessão. Sem ela, dois dias seguidos
+/// (nenhum dia vazio entre eles) ficariam colados como se fossem o mesmo dia -
+/// e só o que foi assistido no MESMO dia deve ficar colado.
+const double _folgaEntreDias = 16;
 
 /// Geometria da régua à esquerda: a linha vertical e a coluna onde os cards
 /// começam.
@@ -228,7 +233,7 @@ class OurStoriesView extends StatelessWidget {
         continue;
       }
       fecharEspacoVazio();
-      conteudo.add(_buildDia(doDia));
+      conteudo.add(Padding(padding: const EdgeInsets.only(bottom: _folgaEntreDias), child: _buildDia(doDia)));
     }
     fecharEspacoVazio();
 
