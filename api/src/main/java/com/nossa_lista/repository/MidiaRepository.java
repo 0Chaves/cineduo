@@ -39,4 +39,11 @@ public interface MidiaRepository extends JpaRepository<Midia, Long> {
     Optional<Midia> findByIdParaAtualizacao(@Param("id") Long id);
 
     boolean existsByListaIdAndOrigemAndIdExterno(Long listaId, OrigemMidia origem, String idExterno);
+
+    /**
+     * Mídias importadas (não MANUAL, logo com idExterno) que ainda não têm
+     * duracaoMinutos - usado pelo backfill que preenche esse campo nas mídias
+     * adicionadas antes dele existir.
+     */
+    List<Midia> findByDuracaoMinutosIsNullAndOrigemNotAndIdExternoIsNotNull(OrigemMidia origem);
 }
