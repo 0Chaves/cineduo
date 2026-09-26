@@ -254,16 +254,26 @@ class AppState extends ChangeNotifier {
     _usuarioAtual = resultado.usuario;
     _carregarUltimaAtividadeVista();
     try {
+      // ListaService.minha() já devolve null só pro 404 de verdade ("o
+      // usuário não tem lista"); qualquer outra falha (rede, timeout, backend
+      // instável logo após um deploy) ela relança. Tratar essas duas
+      // situações como se fossem a mesma coisa mandaria pra tela de
+      // criar/entrar em lista alguém que já TEM lista, só porque não deu pra
+      // confirmar a tempo - com o risco de clicar em "criar lista" e duplicar.
       _minhaLista = await _listaService.minha();
       if (_minhaLista != null) {
         await _carregarMidiasSilenciosamente();
         await _carregarAtividadesSilenciosamente();
         _conectarEventos();
       }
-    } catch (_) {
-      // 404 (sem lista ainda) ou qualquer outra falha aqui não deve impedir
-      // o login de ter sucesso - o usuário só cai na tela de conectar lista.
-      _minhaLista = null;
+    } catch (e) {
+      // Não sabemos se o usuário tem lista ou não - desfaz o login em vez de
+      // arriscar mostrar a tela errada. Os tokens já gravados não atrapalham:
+      // uma nova tentativa de login simplesmente os sobrescreve.
+      _usuarioAtual = null;
+      _erro = e is ApiException ? e.mensagem : 'Login feito, mas não foi possível confirmar sua lista. Tente novamente.';
+      notifyListeners();
+      return false;
     }
     notifyListeners();
     return true;
