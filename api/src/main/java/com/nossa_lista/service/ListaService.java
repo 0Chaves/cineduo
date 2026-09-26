@@ -8,6 +8,7 @@ import com.nossa_lista.exception.RegraDeNegocioException;
 import com.nossa_lista.repository.ListaRepository;
 import com.nossa_lista.repository.MembroListaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +44,7 @@ public class ListaService {
         membroListaRepository.save(MembroLista.builder()
                 .lista(lista)
                 .usuario(criador)
+                .vaga(1)
                 .build());
 
         return lista;
@@ -61,10 +63,19 @@ public class ListaService {
             throw new RegraDeNegocioException("Esta lista já tem o número máximo de membros.");
         }
 
-        membroListaRepository.save(MembroLista.builder()
-                .lista(lista)
-                .usuario(usuario)
-                .build());
+        try {
+            membroListaRepository.save(MembroLista.builder()
+                    .lista(lista)
+                    .usuario(usuario)
+                    .vaga(2)
+                    .build());
+        } catch (DataIntegrityViolationException ex) {
+            // A checagem de contagem acima não protege contra duas entradas
+            // concorrentes (ambas podem contar 1 membro antes de qualquer uma
+            // salvar a sua) - UNIQUE(lista_id, vaga) é quem garante de verdade
+            // que só uma das duas vence a vaga 2.
+            throw new RegraDeNegocioException("Esta lista já tem o número máximo de membros.");
+        }
 
         return lista;
     }
