@@ -78,7 +78,7 @@ class ActivitiesView extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InitialAvatar(nome: atividade.usuario.nome, colors: colors, size: 40),
+          UserAvatar(nome: atividade.usuario.nome, avatarUrl: atividade.usuario.avatarUrl, colors: colors, size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

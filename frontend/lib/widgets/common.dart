@@ -79,17 +79,34 @@ class _NetworkPosterState extends State<NetworkPoster> {
   }
 }
 
-/// Círculo com a inicial do nome, usado como avatar onde não há foto de
-/// perfil (feed de atividades, etc).
-class InitialAvatar extends StatelessWidget {
+/// Avatar de um usuário: mostra a foto de perfil quando existe (`avatarUrl`),
+/// ou um círculo com a inicial do nome quando não há foto ou a URL falha ao
+/// carregar - usado em todo lugar que precisa representar uma pessoa (feed de
+/// atividades, membros da lista, comentários, etc).
+class UserAvatar extends StatelessWidget {
   final String nome;
+  final String? avatarUrl;
   final AppColors colors;
   final double size;
 
-  const InitialAvatar({super.key, required this.nome, required this.colors, this.size = 40});
+  const UserAvatar({super.key, required this.nome, this.avatarUrl, required this.colors, this.size = 40});
 
   @override
   Widget build(BuildContext context) {
+    final url = avatarUrl;
+    if (url == null || url.isEmpty) return _inicial();
+    return ClipOval(
+      child: Image.network(
+        url,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => _inicial(),
+      ),
+    );
+  }
+
+  Widget _inicial() {
     final inicial = nome.trim().isNotEmpty ? nome.trim()[0].toUpperCase() : '?';
     return Container(
       width: size,

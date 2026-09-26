@@ -187,16 +187,7 @@ class AccountView extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: colors.background, width: 4),
             ),
-            child: ClipOval(
-              child: (usuarioAtual.avatarUrl != null && usuarioAtual.avatarUrl!.isNotEmpty)
-                  ? Image.network(
-                      usuarioAtual.avatarUrl!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          InitialAvatar(nome: usuarioAtual.nome, colors: colors, size: _avatarSize),
-                    )
-                  : InitialAvatar(nome: usuarioAtual.nome, colors: colors, size: _avatarSize),
-            ),
+            child: UserAvatar(nome: usuarioAtual.nome, avatarUrl: usuarioAtual.avatarUrl, colors: colors, size: _avatarSize),
           ),
           Positioned(
             right: 0,
@@ -307,16 +298,7 @@ class AccountView extends StatelessWidget {
   Widget _membroTile(Usuario membro, bool souEu) {
     return Row(
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: colors.accent.withOpacity(0.18)),
-          alignment: Alignment.center,
-          child: Text(
-            membro.nome.isNotEmpty ? membro.nome[0].toUpperCase() : '?',
-            style: AppText.display(color: colors.accent, fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-        ),
+        UserAvatar(nome: membro.nome, avatarUrl: membro.avatarUrl, colors: colors, size: 44),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

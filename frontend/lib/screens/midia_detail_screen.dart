@@ -514,12 +514,14 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
       itemBuilder: (context, index) {
         final comentario = comentarios[index];
         final isMeu = comentario.usuario.id == usuarioAtual.id;
+        final avatar = UserAvatar(nome: comentario.usuario.nome, avatarUrl: comentario.usuario.avatarUrl, colors: colors, size: 28);
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Row(
             mainAxisAlignment: isMeu ? MainAxisAlignment.end : MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (!isMeu) ...[avatar, const SizedBox(width: 8)],
               Flexible(
                 child: Container(
                   constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.72),
@@ -548,6 +550,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
                   icon: Icon(Icons.close, size: 14, color: colors.textMuted),
                   onPressed: () => _confirmarRemoverComentario(comentario),
                 ),
+              if (isMeu) ...[const SizedBox(width: 4), avatar],
             ],
           ),
         );
