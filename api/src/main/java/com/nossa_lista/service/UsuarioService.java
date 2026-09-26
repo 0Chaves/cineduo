@@ -3,6 +3,7 @@ package com.nossa_lista.service;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.exception.RegraDeNegocioException;
 import com.nossa_lista.repository.UsuarioRepository;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,22 @@ public class UsuarioService {
 
     @Value("${app.upload.url-base}")
     private String urlBase;
+
+    /**
+     * Falha rápido no boot em vez de salvar URLs de avatar quebradas em
+     * silêncio: se DOMAIN (docker-compose.yml) já vier com "http(s)://"
+     * embutido, o "https://" que o compose prefixa na frente duplica o
+     * esquema (ex: "https://https://dominio/..."), que nenhum cliente
+     * consegue carregar.
+     */
+    @PostConstruct
+    void validarUrlBase() {
+        if (urlBase.matches("^https?://https?://.*")) {
+            throw new IllegalStateException("app.upload.url-base com esquema duplicado (\"" + urlBase
+                    + "\"): a variável DOMAIN já inclui \"http(s)://\" - defina DOMAIN só com o host, sem esquema "
+                    + "(ex: cineduo.duckdns.org).");
+        }
+    }
 
     @Transactional
     public Usuario atualizarAvatar(Usuario usuarioAtual, MultipartFile arquivo) {
