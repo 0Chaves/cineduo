@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/api_exception.dart';
 import '../models/atividade.dart';
+import '../models/favorito.dart';
 import '../models/lista.dart';
 import '../models/midia.dart';
 import '../models/temporada.dart';
@@ -13,6 +14,7 @@ import '../models/usuario.dart';
 import '../services/api_client.dart';
 import '../services/atividade_service.dart';
 import '../services/auth_service.dart';
+import '../services/favorito_service.dart';
 import '../services/lista_evento_service.dart';
 import '../services/lista_service.dart';
 import '../services/midia_service.dart';
@@ -47,6 +49,7 @@ class AppState extends ChangeNotifier {
   late final AtividadeService _atividadeService = AtividadeService(_api);
   late final UsuarioService _usuarioService = UsuarioService(_api);
   late final TemporadaService _temporadaService = TemporadaService(_api);
+  late final FavoritoService _favoritoService = FavoritoService(_api);
   late final ListaEventoService _eventoService = ListaEventoService(_tokenStorage);
   StreamSubscription<ListaEvento>? _eventoSubscription;
 
@@ -67,6 +70,7 @@ class AppState extends ChangeNotifier {
   Lista? _minhaLista;
   List<Midia> _midias = [];
   List<Atividade> _atividades = [];
+  List<Favorito> _favoritos = [];
   int _ultimaAtividadeVistaId = 0;
 
   bool _isBootstrapping = true;
@@ -91,6 +95,7 @@ class AppState extends ChangeNotifier {
   Lista? get minhaLista => _minhaLista;
   List<Midia> get midias => List.unmodifiable(_midias);
   List<Atividade> get atividades => List.unmodifiable(_atividades);
+  List<Favorito> get favoritos => List.unmodifiable(_favoritos);
   bool get isBootstrapping => _isBootstrapping;
   bool get isLoading => _isLoading;
   String? get erro => _erro;
@@ -167,6 +172,7 @@ class AppState extends ChangeNotifier {
         if (_minhaLista != null) {
           await _carregarMidiasSilenciosamente();
           await _carregarAtividadesSilenciosamente();
+          await _carregarFavoritosSilenciosamente();
           _conectarEventos();
         }
       } on ApiException {
@@ -241,6 +247,7 @@ class AppState extends ChangeNotifier {
     _minhaLista = null;
     _midias = [];
     _atividades = [];
+    _favoritos = [];
     _ultimaAtividadeVistaId = 0;
     _aguardandoConfirmacaoConvite = false;
     notifyListeners();
@@ -264,6 +271,7 @@ class AppState extends ChangeNotifier {
       if (_minhaLista != null) {
         await _carregarMidiasSilenciosamente();
         await _carregarAtividadesSilenciosamente();
+        await _carregarFavoritosSilenciosamente();
         _conectarEventos();
       }
     } catch (e) {
@@ -343,6 +351,7 @@ class AppState extends ChangeNotifier {
     _conectarEventos();
     await _carregarMidiasSilenciosamente();
     await _carregarAtividadesSilenciosamente();
+    await _carregarFavoritosSilenciosamente();
     notifyListeners();
     return true;
   }
@@ -425,6 +434,27 @@ class AppState extends ChangeNotifier {
     return resultado.temporadas;
   }
 
+  // ---- Favoritos ----
+
+  Future<bool> adicionarFavorito(int midiaId) async {
+    final favorito = await _executar(() => _favoritoService.adicionar(midiaId));
+    if (favorito == null) return false;
+    _favoritos = [..._favoritos, favorito];
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> removerFavorito(int favoritoId) async {
+    final ok = await _executar(() async {
+      await _favoritoService.remover(favoritoId);
+      return true;
+    });
+    if (ok != true) return false;
+    _favoritos = _favoritos.where((f) => f.id != favoritoId).toList();
+    notifyListeners();
+    return true;
+  }
+
   // ---- Atividades ----
 
   Future<void> _carregarAtividadesSilenciosamente() async {
@@ -432,6 +462,14 @@ class AppState extends ChangeNotifier {
       _atividades = await _atividadeService.listar();
     } catch (_) {
       _atividades = [];
+    }
+  }
+
+  Future<void> _carregarFavoritosSilenciosamente() async {
+    try {
+      _favoritos = await _favoritoService.listar();
+    } catch (_) {
+      _favoritos = [];
     }
   }
 
@@ -549,6 +587,24 @@ class AppState extends ChangeNotifier {
     final assistidas = _midias.where((m) => m.status == StatusMidia.assistido).toList()
       ..sort((a, b) => (b.dataAssistido ?? '').compareTo(a.dataAssistido ?? ''));
     return assistidas.isNotEmpty ? assistidas.first : null;
+  }
+
+  /// Favoritos do usuário atual de um tipo (filme/série/anime), na ordem em
+  /// que foram adicionados - cruza Favorito.midiaId com `_midias` porque o
+  /// backend só manda a referência, não os dados da mídia duplicados.
+  List<Midia> favoritosPorTipo(TipoMidia tipo) {
+    return _favoritos
+        .map((f) => _midias.where((m) => m.id == f.midiaId).firstOrNull)
+        .whereType<Midia>()
+        .where((m) => m.tipo == tipo)
+        .toList();
+  }
+
+  /// Mídias que o usuário pode favoritar num carrossel de um tipo: já
+  /// assistidas (regra do backend) e ainda não favoritadas.
+  List<Midia> midiasElegiveisParaFavoritar(TipoMidia tipo) {
+    final jaFavoritados = _favoritos.map((f) => f.midiaId).toSet();
+    return _midias.where((m) => m.tipo == tipo && m.status == StatusMidia.assistido && !jaFavoritados.contains(m.id)).toList();
   }
 
   List<Midia> get filteredMidias {

@@ -108,6 +108,7 @@ class _HomeShellState extends State<HomeShell> {
           usuarioAtual: usuarioAtual,
           minhaLista: app.minhaLista!,
           onLogout: () => context.read<AppState>().logout(),
+          onSelectMidia: (m) => _openMidiaDetail(context, colors, m),
         );
       case ActiveTab.inicio:
         return CatalogView(

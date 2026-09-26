@@ -89,21 +89,30 @@ class UserAvatar extends StatelessWidget {
   final AppColors colors;
   final double size;
 
-  const UserAvatar({super.key, required this.nome, this.avatarUrl, required this.colors, this.size = 40});
+  /// Substitui a inicial como fallback quando não há foto (ex: o coração de
+  /// "Sua Dupla" antes de haver parceiro). Continua do tamanho de `size`.
+  final Widget? fallback;
+
+  const UserAvatar({super.key, required this.nome, this.avatarUrl, required this.colors, this.size = 40, this.fallback});
 
   @override
   Widget build(BuildContext context) {
     final url = avatarUrl;
-    if (url == null || url.isEmpty) return _inicial();
+    if (url == null || url.isEmpty) return _fallback();
     return ClipOval(
       child: Image.network(
         url,
         width: size,
         height: size,
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => _inicial(),
+        errorBuilder: (context, error, stackTrace) => _fallback(),
       ),
     );
+  }
+
+  Widget _fallback() {
+    if (fallback == null) return _inicial();
+    return SizedBox(width: size, height: size, child: fallback);
   }
 
   Widget _inicial() {

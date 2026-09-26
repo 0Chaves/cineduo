@@ -6,11 +6,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../models/lista.dart';
+import '../models/midia.dart';
 import '../models/usuario.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import 'common.dart';
+import 'favorito_picker_modal.dart';
+import 'favoritos_carousel.dart';
 
 const double _avatarSize = 88;
 
@@ -19,6 +22,7 @@ class AccountView extends StatelessWidget {
   final Usuario usuarioAtual;
   final Lista minhaLista;
   final VoidCallback onLogout;
+  final ValueChanged<Midia> onSelectMidia;
 
   const AccountView({
     super.key,
@@ -26,6 +30,7 @@ class AccountView extends StatelessWidget {
     required this.usuarioAtual,
     required this.minhaLista,
     required this.onLogout,
+    required this.onSelectMidia,
   });
 
   @override
@@ -44,18 +49,31 @@ class AccountView extends StatelessWidget {
               const SizedBox(height: 16),
               _buildDupla(app),
               const SizedBox(height: 16),
-              _card(
-                child: Column(
-                  children: [
-                    Text('MEMBROS DA LISTA',
-                        style: AppText.body(color: colors.textSecondary, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.5)),
-                    const SizedBox(height: 14),
-                    ...minhaLista.membros.map((membro) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _membroTile(membro, membro.id == usuarioAtual.id),
-                        )),
-                  ],
-                ),
+              FavoritosCarousel(
+                colors: colors,
+                titulo: 'SÉRIES FAVORITAS',
+                midias: app.favoritosPorTipo(TipoMidia.serie),
+                onAdicionar: () => _abrirPickerFavorito(context, TipoMidia.serie, 'Adicionar série favorita'),
+                onSelecionar: onSelectMidia,
+                onRemover: (midia) => _confirmarRemoverFavorito(context, midia),
+              ),
+              const SizedBox(height: 16),
+              FavoritosCarousel(
+                colors: colors,
+                titulo: 'FILMES FAVORITOS',
+                midias: app.favoritosPorTipo(TipoMidia.filme),
+                onAdicionar: () => _abrirPickerFavorito(context, TipoMidia.filme, 'Adicionar filme favorito'),
+                onSelecionar: onSelectMidia,
+                onRemover: (midia) => _confirmarRemoverFavorito(context, midia),
+              ),
+              const SizedBox(height: 16),
+              FavoritosCarousel(
+                colors: colors,
+                titulo: 'ANIMES FAVORITOS',
+                midias: app.favoritosPorTipo(TipoMidia.anime),
+                onAdicionar: () => _abrirPickerFavorito(context, TipoMidia.anime, 'Adicionar anime favorito'),
+                onSelecionar: onSelectMidia,
+                onRemover: (midia) => _confirmarRemoverFavorito(context, midia),
               ),
               const SizedBox(height: 16),
               _card(
@@ -256,12 +274,16 @@ class AccountView extends StatelessWidget {
     return _card(
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: colors.accent.withOpacity(0.18)),
-            alignment: Alignment.center,
-            child: Icon(Icons.favorite, color: colors.accent, size: 20),
+          UserAvatar(
+            nome: parceiro?.nome ?? '',
+            avatarUrl: parceiro?.avatarUrl,
+            colors: colors,
+            size: 44,
+            fallback: Container(
+              decoration: BoxDecoration(shape: BoxShape.circle, color: colors.accent.withOpacity(0.18)),
+              alignment: Alignment.center,
+              child: Icon(Icons.favorite, color: colors.accent, size: 20),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -295,22 +317,39 @@ class AccountView extends StatelessWidget {
     );
   }
 
-  Widget _membroTile(Usuario membro, bool souEu) {
-    return Row(
-      children: [
-        UserAvatar(nome: membro.nome, avatarUrl: membro.avatarUrl, colors: colors, size: 44),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${membro.nome}${souEu ? ' (você)' : ''}',
-                  style: AppText.body(color: colors.textPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
-              Text(membro.email, style: AppText.body(color: colors.textMuted, fontSize: 11.5)),
-            ],
-          ),
-        ),
-      ],
-    );
+  void _abrirPickerFavorito(BuildContext context, TipoMidia tipo, String titulo) {
+    showFavoritoPickerModal(context: context, colors: colors, tipo: tipo, titulo: titulo);
   }
+
+  Future<void> _confirmarRemoverFavorito(BuildContext context, Midia midia) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.surface,
+        title: Text('Remover dos favoritos?', style: AppText.display(color: colors.textPrimary, fontSize: 16)),
+        content: Text('Deseja remover "${midia.titulo}" dos seus favoritos?',
+            style: AppText.body(color: colors.textSecondary, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('Cancelar', style: AppText.body(color: colors.textMuted, fontSize: 13)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('Remover', style: AppText.body(color: colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true || !context.mounted) return;
+
+    final app = context.read<AppState>();
+    final favorito = app.favoritos.where((f) => f.midiaId == midia.id).firstOrNull;
+    if (favorito == null) return;
+    final ok = await app.removerFavorito(favorito.id);
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(app.erro ?? 'Não foi possível remover dos favoritos.')));
+    }
+  }
+
 }
