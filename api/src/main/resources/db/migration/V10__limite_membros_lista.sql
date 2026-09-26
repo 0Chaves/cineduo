@@ -10,7 +10,10 @@
 -- contagem na aplicação, sem proteção contra duas entradas concorrentes.
 -- -----------------------------------------------------------------------------
 
-ALTER TABLE membros_lista ADD COLUMN vaga SMALLINT;
+-- INTEGER, não SMALLINT: MembroLista.vaga é um "int" Java (mesma convenção já
+-- usada em Temporada.numero/Episodio.numero) - Hibernate mapeia int -> INTEGER
+-- por padrão, e ddl-auto=validate recusa o boot se o tipo da coluna divergir.
+ALTER TABLE membros_lista ADD COLUMN vaga INTEGER;
 
 -- Backfill: quem já é membro recebe a vaga pela ordem de entrada.
 UPDATE membros_lista m SET vaga = sub.posicao
