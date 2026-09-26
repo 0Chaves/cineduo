@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../models/midia.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -9,9 +8,7 @@ Future<void> showFilterModal({
   required BuildContext context,
   required AppColors colors,
   required SortOption currentSort,
-  required StatusMidia? currentStatus,
   required ValueChanged<SortOption> onApplySort,
-  required ValueChanged<StatusMidia?> onApplyStatus,
 }) {
   return showModalBottomSheet(
     context: context,
@@ -20,9 +17,7 @@ Future<void> showFilterModal({
     builder: (context) => _FilterModalContent(
       colors: colors,
       currentSort: currentSort,
-      currentStatus: currentStatus,
       onApplySort: onApplySort,
-      onApplyStatus: onApplyStatus,
     ),
   );
 }
@@ -30,16 +25,12 @@ Future<void> showFilterModal({
 class _FilterModalContent extends StatefulWidget {
   final AppColors colors;
   final SortOption currentSort;
-  final StatusMidia? currentStatus;
   final ValueChanged<SortOption> onApplySort;
-  final ValueChanged<StatusMidia?> onApplyStatus;
 
   const _FilterModalContent({
     required this.colors,
     required this.currentSort,
-    required this.currentStatus,
     required this.onApplySort,
-    required this.onApplyStatus,
   });
 
   @override
@@ -48,7 +39,6 @@ class _FilterModalContent extends StatefulWidget {
 
 class _FilterModalContentState extends State<_FilterModalContent> {
   late SortOption _selectedSort = widget.currentSort;
-  late StatusMidia? _selectedStatus = widget.currentStatus;
 
   static const _sortOptions = [
     (id: SortOption.alphabetical, label: 'Ordem Alfabética (A-Z)'),
@@ -137,22 +127,6 @@ class _FilterModalContentState extends State<_FilterModalContent> {
                   ),
                 );
               }),
-              const SizedBox(height: 12),
-              Text('STATUS',
-                  style: AppText.body(
-                      color: colors.textSecondary, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.5)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _statusChip('Todos', null),
-                  _statusChip('Fila', StatusMidia.fila),
-                  _statusChip('Assistindo', StatusMidia.assistindo),
-                  _statusChip('Assistidos', StatusMidia.assistido),
-                  _statusChip('Desistidos', StatusMidia.desistido),
-                ],
-              ),
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
@@ -165,7 +139,6 @@ class _FilterModalContentState extends State<_FilterModalContent> {
                   ),
                   onPressed: () {
                     widget.onApplySort(_selectedSort);
-                    widget.onApplyStatus(_selectedStatus);
                     Navigator.of(context).pop();
                   },
                   child: Text('APLICAR FILTROS',
@@ -175,28 +148,6 @@ class _FilterModalContentState extends State<_FilterModalContent> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _statusChip(String label, StatusMidia? status) {
-    final colors = widget.colors;
-    final isSelected = _selectedStatus == status;
-    return InkWell(
-      onTap: () => setState(() => _selectedStatus = status),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        decoration: BoxDecoration(
-          color: isSelected ? colors.accent : colors.background,
-          border: isSelected ? null : Border.all(color: colors.border),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(label,
-            style: AppText.body(
-                color: isSelected ? Colors.white : colors.textSecondary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700)),
       ),
     );
   }

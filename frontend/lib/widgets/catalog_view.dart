@@ -8,7 +8,7 @@ import 'midia_card.dart';
 class CatalogView extends StatelessWidget {
   final AppColors colors;
   final List<Midia> filteredMidias;
-  final StatusMidia? statusFilter;
+  final StatusMidia statusFilter;
   final String searchQuery;
   final ValueChanged<Midia> onSelectMidia;
   final VoidCallback onOpenAddModal;
@@ -36,8 +36,6 @@ class CatalogView extends StatelessWidget {
         return '$total ${total == 1 ? 'título' : 'títulos'} ${total == 1 ? 'assistido' : 'assistidos'}';
       case StatusMidia.desistido:
         return '$total ${total == 1 ? 'título' : 'títulos'} ${total == 1 ? 'desistência' : 'desistências'}';
-      case null:
-        return '$total ${total == 1 ? 'título' : 'títulos'}';
     }
   }
 

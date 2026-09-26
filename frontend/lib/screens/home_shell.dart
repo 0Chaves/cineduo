@@ -126,9 +126,7 @@ class _HomeShellState extends State<HomeShell> {
       context: context,
       colors: colors,
       currentSort: app.sortBy,
-      currentStatus: app.statusFilter,
       onApplySort: (s) => context.read<AppState>().setSortBy(s),
-      onApplyStatus: (s) => context.read<AppState>().setStatusFilter(s),
     );
   }
 

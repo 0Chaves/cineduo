@@ -76,7 +76,7 @@ class AppState extends ChangeNotifier {
   AppThemeMode _themeMode = AppThemeMode.noir;
   ActiveTab _activeTab = ActiveTab.inicio;
   String _searchQuery = '';
-  StatusMidia? _statusFilter = StatusMidia.fila;
+  StatusMidia _statusFilter = StatusMidia.fila;
   SortOption _sortBy = SortOption.recentlyAdded;
 
   SharedPreferences? _prefs;
@@ -101,7 +101,7 @@ class AppState extends ChangeNotifier {
   String? get emailLembrado => _prefs?.getString(_kEmailLembradoKey);
   ActiveTab get activeTab => _activeTab;
   String get searchQuery => _searchQuery;
-  StatusMidia? get statusFilter => _statusFilter;
+  StatusMidia get statusFilter => _statusFilter;
   SortOption get sortBy => _sortBy;
 
   AppState() {
@@ -495,7 +495,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setStatusFilter(StatusMidia? status) {
+  void setStatusFilter(StatusMidia status) {
     _statusFilter = status;
     notifyListeners();
   }
@@ -543,7 +543,7 @@ class AppState extends ChangeNotifier {
 
   List<Midia> get filteredMidias {
     var resultado = _midias.where((midia) {
-      if (_statusFilter != null && midia.status != _statusFilter) return false;
+      if (midia.status != _statusFilter) return false;
       if (_searchQuery.trim().isNotEmpty) {
         if (!midia.titulo.toLowerCase().contains(_searchQuery.toLowerCase())) return false;
       }

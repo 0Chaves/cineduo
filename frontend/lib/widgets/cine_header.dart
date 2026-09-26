@@ -10,8 +10,8 @@ class CineHeader extends StatelessWidget {
   final TextEditingController searchController;
   final String searchQuery;
   final ValueChanged<String> onSearchChange;
-  final StatusMidia? statusFilter;
-  final ValueChanged<StatusMidia?> onStatusFilterChange;
+  final StatusMidia statusFilter;
+  final ValueChanged<StatusMidia> onStatusFilterChange;
   final VoidCallback onOpenFilterModal;
   final VoidCallback onOpenAddModal;
   final AppThemeMode themeMode;
@@ -154,7 +154,7 @@ class CineHeader extends StatelessWidget {
     final isSelected = statusFilter == status;
     return Expanded(
       child: InkWell(
-        onTap: () => onStatusFilterChange(isSelected ? null : status),
+        onTap: () => onStatusFilterChange(status),
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
