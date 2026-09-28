@@ -2,6 +2,7 @@ package com.nossa_lista.service;
 
 import com.nossa_lista.domain.Lista;
 import com.nossa_lista.domain.Midia;
+import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.domain.Nota;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.BackfillDuracaoItemDTO;
@@ -12,9 +13,11 @@ import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.StatusMidia;
 import com.nossa_lista.exception.RecursoNaoEncontradoException;
 import com.nossa_lista.exception.RegraDeNegocioException;
+import com.nossa_lista.repository.MidiaListaRepository;
 import com.nossa_lista.repository.MidiaRepository;
 import com.nossa_lista.repository.NotaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +30,7 @@ import java.util.List;
 public class MidiaService {
 
     private final MidiaRepository midiaRepository;
+    private final MidiaListaRepository midiaListaRepository;
     private final NotaRepository notaRepository;
     private final ListaService listaService;
     private final CatalogoService catalogoService;
@@ -34,104 +38,136 @@ public class MidiaService {
     private final AtividadeService atividadeService;
 
     @Transactional(readOnly = true)
-    public List<Midia> listarDaMinhaLista(StatusMidia filtro, Usuario usuarioAtual) {
+    public List<MidiaLista> listarDaMinhaLista(StatusMidia filtro, Usuario usuarioAtual) {
         Lista lista = listaService.buscarMinhaLista(usuarioAtual);
         return filtro != null
-                ? midiaRepository.findByListaIdAndStatusComAdicionadoPorOrderByCriadoEmDesc(lista.getId(), filtro)
-                : midiaRepository.findByListaIdComAdicionadoPorOrderByCriadoEmDesc(lista.getId());
+                ? midiaListaRepository.findByListaIdAndStatusComMidiaEAdicionadoPorOrderByCriadoEmDesc(lista.getId(), filtro)
+                : midiaListaRepository.findByListaIdComMidiaEAdicionadoPorOrderByCriadoEmDesc(lista.getId());
     }
 
     @Transactional(readOnly = true)
-    public List<Nota> listarNotas(Long midiaId) {
-        return notaRepository.findByMidiaId(midiaId);
+    public List<Nota> listarNotas(Long midiaId, Long listaId) {
+        return notaRepository.findByMidiaIdAndListaId(midiaId, listaId);
     }
 
     /**
-     * Ponto de entrada compartilhado por MidiaService/NotaService/ComentarioService:
-     * garante que a mídia existe (404) e que o usuário é membro da lista dona dela (403).
+     * Ponto de entrada compartilhado por MidiaService/NotaService/ComentarioService/
+     * EpisodioService/FavoritoService: garante que a mídia existe (404) e que a
+     * lista de quem chamou tem essa mídia associada (403). Devolve MidiaLista, não
+     * Midia - é ali que mora o status/dataAssistido/adicionadoPor específicos da
+     * lista; quem quiser só o conteúdo faz `.getMidia()`.
      */
     @Transactional(readOnly = true)
-    public Midia buscarComPermissao(Long midiaId, Usuario usuarioAtual) {
-        Midia midia = midiaRepository.findByIdComAdicionadoPor(midiaId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
-        listaService.verificarMembro(midia.getLista().getId(), usuarioAtual.getId());
-        return midia;
+    public MidiaLista buscarComPermissao(Long midiaId, Usuario usuarioAtual) {
+        if (!midiaRepository.existsById(midiaId)) {
+            throw new RecursoNaoEncontradoException("Mídia não encontrada.");
+        }
+        Lista lista = listaService.buscarMinhaLista(usuarioAtual);
+        return midiaListaRepository.findByMidiaIdAndListaId(midiaId, lista.getId())
+                .orElseThrow(() -> new AccessDeniedException("Esta mídia não está na sua lista."));
     }
 
     @Transactional
-    public Midia adicionarExterno(MidiaEscolhaRequestDTO dto, Usuario usuarioAtual) {
+    public MidiaLista adicionarExterno(MidiaEscolhaRequestDTO dto, Usuario usuarioAtual) {
         Lista lista = listaService.buscarMinhaLista(usuarioAtual);
 
-        if (midiaRepository.existsByListaIdAndOrigemAndIdExterno(lista.getId(), dto.origem(), dto.idExterno())) {
-            throw new RegraDeNegocioException("Este título já foi adicionado à lista.");
+        // Chave (origem, idExterno, tipo): origem+idExterno sozinhos não bastam
+        // porque o TMDB usa espaços de id numéricos independentes pra filme e
+        // série, que podem colidir em valor.
+        Midia midia = midiaRepository.findByOrigemAndIdExternoAndTipo(dto.origem(), dto.idExterno(), dto.tipo()).orElse(null);
+
+        if (midia != null) {
+            // Mídia já existe no catálogo compartilhado (outra lista já adicionou
+            // este mesmo título) - só falta associar, sem chamar o provedor de novo.
+            if (midiaListaRepository.existsByMidiaIdAndListaId(midia.getId(), lista.getId())) {
+                throw new RegraDeNegocioException("Este título já foi adicionado à lista.");
+            }
+        } else {
+            ResultadoBuscaCatalogoDTO resultado = catalogoService.buscarPorId(dto.origem(), dto.idExterno(), dto.tipo());
+            midia = midiaRepository.save(Midia.builder()
+                    .tipo(resultado.tipo())
+                    .titulo(resultado.titulo())
+                    .tituloOriginal(resultado.tituloOriginal())
+                    .sinopse(resultado.sinopse())
+                    .capaUrl(resultado.capaUrl())
+                    .ano(resultado.ano())
+                    .duracaoMinutos(resultado.duracaoMinutos())
+                    .origem(resultado.origem())
+                    .idExterno(resultado.idExterno())
+                    .build());
         }
 
-        ResultadoBuscaCatalogoDTO resultado = catalogoService.buscarPorId(dto.origem(), dto.idExterno(), dto.tipo());
-
-        Midia midia = Midia.builder()
+        MidiaLista item = midiaListaRepository.save(MidiaLista.builder()
                 .lista(lista)
-                .tipo(resultado.tipo())
-                .titulo(resultado.titulo())
-                .tituloOriginal(resultado.tituloOriginal())
-                .sinopse(resultado.sinopse())
-                .capaUrl(resultado.capaUrl())
-                .ano(resultado.ano())
-                .duracaoMinutos(resultado.duracaoMinutos())
-                .origem(resultado.origem())
-                .idExterno(resultado.idExterno())
+                .midia(midia)
                 .adicionadoPor(usuarioAtual)
-                .build();
+                .build());
 
-        midia = midiaRepository.save(midia);
         listaEventBroker.midiaAtualizada(lista.getId());
-        atividadeService.midiaAdicionada(midia, usuarioAtual);
-        return midia;
+        atividadeService.midiaAdicionada(lista, midia, usuarioAtual);
+        return item;
     }
 
     @Transactional
-    public Midia atualizarStatus(Long midiaId, StatusMidia novoStatus, LocalDateTime dataAssistidoInformada, Usuario usuarioAtual) {
+    public MidiaLista atualizarStatus(Long midiaId, StatusMidia novoStatus, LocalDateTime dataAssistidoInformada, Usuario usuarioAtual) {
         if (dataAssistidoInformada != null && dataAssistidoInformada.isAfter(LocalDateTime.now())) {
             throw new RegraDeNegocioException("A data assistida não pode ser no futuro.");
         }
 
+        Lista lista = listaService.buscarMinhaLista(usuarioAtual);
         // Trava a linha antes de ler o status: sem isso, PATCHs sobrepostos
         // (toque repetido no mesmo botão) leem todos o status antigo e cada um
         // registra a mesma mudança de novo no feed de atividades.
-        midiaRepository.findByIdParaAtualizacao(midiaId)
+        midiaListaRepository.findByMidiaIdAndListaIdParaAtualizacao(midiaId, lista.getId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
 
-        Midia midia = buscarComPermissao(midiaId, usuarioAtual);
+        MidiaLista item = buscarComPermissao(midiaId, usuarioAtual);
+        Midia midia = item.getMidia();
 
         // Mídia com tracking de episódio não pode pular direto pra ASSISTIDO
         // por aqui - os episódios são a fonte de verdade desse status (ver
         // EpisodioService.marcarTodos). O app nunca deveria de fato disparar
         // isso (intercepta o clique em "Assistido" antes), mas protege a API
         // contra um cliente que pule essa etapa.
-        if (novoStatus == StatusMidia.ASSISTIDO && midia.suportaEpisodios() && midia.getStatus() != StatusMidia.ASSISTIDO) {
+        if (novoStatus == StatusMidia.ASSISTIDO && midia.suportaEpisodios() && item.getStatus() != StatusMidia.ASSISTIDO) {
             throw new RegraDeNegocioException("Esta mídia tem episódios: marque-os como assistidos para concluir.");
         }
 
-        boolean statusMudou = midia.getStatus() != novoStatus;
-        midia.setStatus(novoStatus);
+        boolean statusMudou = item.getStatus() != novoStatus;
+        item.setStatus(novoStatus);
         if (novoStatus == StatusMidia.ASSISTIDO) {
-            midia.setDataAssistido(dataAssistidoInformada != null ? dataAssistidoInformada : LocalDateTime.now());
+            item.setDataAssistido(dataAssistidoInformada != null ? dataAssistidoInformada : LocalDateTime.now());
         } else {
-            midia.setDataAssistido(null);
+            item.setDataAssistido(null);
         }
-        midia = midiaRepository.save(midia);
-        listaEventBroker.midiaAtualizada(midia.getLista().getId());
+        item = midiaListaRepository.save(item);
+        listaEventBroker.midiaAtualizada(lista.getId());
         if (statusMudou) {
-            atividadeService.statusAlterado(midia, novoStatus, usuarioAtual);
+            atividadeService.statusAlterado(lista, midia, novoStatus, usuarioAtual);
         }
-        return midia;
+        return item;
     }
 
+    /**
+     * "Remover" agora é sair da lista, não apagar o título do mundo - só
+     * deleta a associação de quem chamou. Se, depois disso, nenhuma outra
+     * lista mais tiver essa mídia, aí sim ela é apagada de verdade (cascata
+     * limpa Temporada/Episodio/Nota/Comentario/Favorito remanescentes).
+     */
     @Transactional
     public void remover(Long midiaId, Usuario usuarioAtual) {
-        Midia midia = buscarComPermissao(midiaId, usuarioAtual);
-        Long listaId = midia.getLista().getId();
-        atividadeService.midiaRemovida(midia, usuarioAtual);
-        midiaRepository.delete(midia);
+        MidiaLista item = buscarComPermissao(midiaId, usuarioAtual);
+        Midia midia = item.getMidia();
+        Long listaId = item.getLista().getId();
+
+        atividadeService.midiaRemovida(item.getLista(), midia, usuarioAtual);
+        midiaListaRepository.delete(item);
+        midiaListaRepository.flush(); // garante que o count abaixo já enxerga a remoção
+
+        if (midiaListaRepository.countByMidiaId(midia.getId()) == 0) {
+            midiaRepository.delete(midia);
+        }
+
         listaEventBroker.midiaAtualizada(listaId);
     }
 
@@ -139,8 +175,9 @@ public class MidiaService {
      * Preenche duracaoMinutos das mídias importadas (TMDB/OMDb/AniList) que
      * ficaram sem esse dado por terem sido adicionadas antes do campo existir.
      * Uso único, disparado manualmente por um admin (ver AdminController) -
-     * não tem relação com nenhuma lista específica, por isso varre o banco
-     * inteiro em vez de operar sobre "a minha lista" como o resto da classe.
+     * opera sobre o catálogo compartilhado inteiro, sem relação com nenhuma
+     * lista específica (e, depois da deduplicação, roda sobre bem menos linhas
+     * do que antes, já que não há mais duplicata por lista).
      *
      * Cada mídia é buscada no provedor e gravada em sua própria transação
      * curta (aplicarDuracaoBackfill): como são muitas chamadas HTTP externas
@@ -172,14 +209,12 @@ public class MidiaService {
 
     /**
      * Só grava duracaoMinutos: carrega a entidade já existente, altera um
-     * único campo e salva - status, dataAssistido, adicionadoPor e criadoEm
-     * saem exatamente como estavam. O save() explícito é obrigatório aqui (não
-     * basta contar com dirty checking): este método é chamado por
-     * backfillDuracao() dentro da própria classe, e essa auto-invocação não
-     * passa pelo proxy do Spring, então o @Transactional abaixo não entra em
-     * vigor - sem o save(), findById() devolve a entidade já detached (a
-     * transação interna dele fecha antes do setDuracaoMinutos rodar) e a
-     * alteração nunca chegaria a ser persistida.
+     * único campo e salva. O save() explícito é obrigatório aqui (não basta
+     * contar com dirty checking): este método é chamado por backfillDuracao()
+     * dentro da própria classe, e essa auto-invocação não passa pelo proxy do
+     * Spring, então o @Transactional abaixo não entra em vigor - sem o
+     * save(), findById() devolve a entidade já detached e a alteração nunca
+     * chegaria a ser persistida.
      */
     @Transactional
     public void aplicarDuracaoBackfill(Long midiaId, int duracaoMinutos) {

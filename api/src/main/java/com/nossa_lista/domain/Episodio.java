@@ -38,13 +38,6 @@ public class Episodio {
     @Column(name = "capa_url", length = 500)
     private String capaUrl;
 
-    @Builder.Default
-    @Column(nullable = false)
-    private boolean assistido = false;
-
-    @Column(name = "data_assistido")
-    private LocalDateTime dataAssistido;
-
     @Column(name = "criado_em", updatable = false)
     private LocalDateTime criadoEm;
 

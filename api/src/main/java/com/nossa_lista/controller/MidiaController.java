@@ -1,6 +1,7 @@
 package com.nossa_lista.controller;
 
 import com.nossa_lista.domain.Midia;
+import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.*;
 import com.nossa_lista.enums.StatusMidia;
@@ -17,7 +18,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Mídia e seus sub-recursos naturais (nota, comentário) num único controller -
@@ -42,8 +45,8 @@ public class MidiaController {
     @PostMapping("/externo")
     public ResponseEntity<MidiaResponseDTO> adicionarExterno(@Valid @RequestBody MidiaEscolhaRequestDTO dto,
                                                                @AuthenticationPrincipal Usuario usuarioAtual) {
-        Midia midia = midiaService.adicionarExterno(dto, usuarioAtual);
-        return ResponseEntity.status(HttpStatus.CREATED).body(paraDTO(midia));
+        MidiaLista item = midiaService.adicionarExterno(dto, usuarioAtual);
+        return ResponseEntity.status(HttpStatus.CREATED).body(paraDTO(item));
     }
 
     @GetMapping
@@ -97,7 +100,8 @@ public class MidiaController {
 
     @GetMapping("/{id}/temporadas")
     public List<TemporadaResponseDTO> listarTemporadas(@PathVariable Long id, @AuthenticationPrincipal Usuario usuarioAtual) {
-        return episodioService.listar(id, usuarioAtual).stream().map(TemporadaResponseDTO::from).toList();
+        var resultado = episodioService.listar(id, usuarioAtual);
+        return resultado.temporadas().stream().map(t -> TemporadaResponseDTO.from(t, resultado.assistidos())).toList();
     }
 
     @PatchMapping("/{id}/episodios/{episodioId}")
@@ -105,18 +109,23 @@ public class MidiaController {
                                                       @Valid @RequestBody EpisodioMarcarRequestDTO dto,
                                                       @AuthenticationPrincipal Usuario usuarioAtual) {
         var resultado = episodioService.marcar(id, episodioId, dto.assistido(), usuarioAtual);
-        return new EpisodioMarcarResponseDTO(EpisodioResponseDTO.from(resultado.episodio()), paraDTO(resultado.midia()));
+        Map<Long, LocalDateTime> assistidos = resultado.dataAssistido() != null
+                ? Map.of(resultado.episodio().getId(), resultado.dataAssistido())
+                : Map.of();
+        return new EpisodioMarcarResponseDTO(EpisodioResponseDTO.from(resultado.episodio(), assistidos), paraDTO(resultado.item()));
     }
 
     @PostMapping("/{id}/episodios/marcar-todos")
     public EpisodioMarcarTodosResponseDTO marcarTodosEpisodios(@PathVariable Long id, @AuthenticationPrincipal Usuario usuarioAtual) {
-        Midia midia = episodioService.marcarTodos(id, usuarioAtual);
-        var temporadas = episodioService.listar(id, usuarioAtual).stream().map(TemporadaResponseDTO::from).toList();
-        return new EpisodioMarcarTodosResponseDTO(paraDTO(midia), temporadas);
+        MidiaLista item = episodioService.marcarTodos(id, usuarioAtual);
+        var resultado = episodioService.listar(id, usuarioAtual);
+        var temporadas = resultado.temporadas().stream().map(t -> TemporadaResponseDTO.from(t, resultado.assistidos())).toList();
+        return new EpisodioMarcarTodosResponseDTO(paraDTO(item), temporadas);
     }
 
-    private MidiaResponseDTO paraDTO(Midia midia) {
-        int minutosEpisodios = midia.suportaEpisodios() ? episodioService.somarMinutosAssistidos(midia.getId()) : 0;
-        return MidiaResponseDTO.from(midia, midiaService.listarNotas(midia.getId()), minutosEpisodios);
+    private MidiaResponseDTO paraDTO(MidiaLista item) {
+        Midia midia = item.getMidia();
+        int minutosEpisodios = midia.suportaEpisodios() ? episodioService.somarMinutosAssistidos(midia.getId(), item.getLista().getId()) : 0;
+        return MidiaResponseDTO.from(item, midiaService.listarNotas(midia.getId(), item.getLista().getId()), minutosEpisodios);
     }
 }

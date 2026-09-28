@@ -32,24 +32,27 @@ public class AtividadeService {
         return atividadeRepository.findByListaIdComUsuarioOrderByCriadoEmDesc(lista.getId());
     }
 
+    // Recebem Lista explícita porque Midia é compartilhada entre listas agora
+    // (ver MidiaLista) - não tem mais um "midia.getLista()" único pra ler.
+
     @Transactional
-    public void midiaAdicionada(Midia midia, Usuario usuarioAtual) {
-        salvar(midia.getLista(), usuarioAtual, TipoAtividade.MIDIA_ADICIONADA, midia.getTitulo(), null, null);
+    public void midiaAdicionada(Lista lista, Midia midia, Usuario usuarioAtual) {
+        salvar(lista, usuarioAtual, TipoAtividade.MIDIA_ADICIONADA, midia.getTitulo(), null, null);
     }
 
     @Transactional
-    public void statusAlterado(Midia midia, StatusMidia novoStatus, Usuario usuarioAtual) {
-        salvar(midia.getLista(), usuarioAtual, TipoAtividade.MIDIA_STATUS_ALTERADA, midia.getTitulo(), null, novoStatus);
+    public void statusAlterado(Lista lista, Midia midia, StatusMidia novoStatus, Usuario usuarioAtual) {
+        salvar(lista, usuarioAtual, TipoAtividade.MIDIA_STATUS_ALTERADA, midia.getTitulo(), null, novoStatus);
     }
 
     @Transactional
-    public void midiaRemovida(Midia midia, Usuario usuarioAtual) {
-        salvar(midia.getLista(), usuarioAtual, TipoAtividade.MIDIA_REMOVIDA, midia.getTitulo(), null, null);
+    public void midiaRemovida(Lista lista, Midia midia, Usuario usuarioAtual) {
+        salvar(lista, usuarioAtual, TipoAtividade.MIDIA_REMOVIDA, midia.getTitulo(), null, null);
     }
 
     @Transactional
-    public void comentarioAdicionado(Midia midia, String texto, Usuario usuarioAtual) {
-        salvar(midia.getLista(), usuarioAtual, TipoAtividade.COMENTARIO_ADICIONADO, midia.getTitulo(), texto, null);
+    public void comentarioAdicionado(Lista lista, Midia midia, String texto, Usuario usuarioAtual) {
+        salvar(lista, usuarioAtual, TipoAtividade.COMENTARIO_ADICIONADO, midia.getTitulo(), texto, null);
     }
 
     private void salvar(Lista lista, Usuario usuario, TipoAtividade tipo, String midiaTitulo, String comentarioTexto, StatusMidia statusNovo) {

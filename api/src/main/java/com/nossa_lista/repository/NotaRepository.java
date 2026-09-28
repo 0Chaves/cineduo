@@ -12,6 +12,13 @@ public interface NotaRepository extends JpaRepository<Nota, Long> {
     @Query("select n from Nota n join fetch n.usuario where n.midia.id = :midiaId and n.usuario.id = :usuarioId")
     Optional<Nota> findByMidiaIdAndUsuarioId(@Param("midiaId") Long midiaId, @Param("usuarioId") Long usuarioId);
 
-    @Query("select n from Nota n join fetch n.usuario where n.midia.id = :midiaId")
-    List<Nota> findByMidiaId(@Param("midiaId") Long midiaId);
+    /**
+     * Escopado por lista, não só por mídia: como Midia agora é compartilhada
+     * entre listas, filtrar só por midiaId vazaria a nota de um casal pro
+     * outro que também tem o mesmo título. Todo usuário pertence a exatamente
+     * uma lista pra sempre (sem endpoint de "sair"), então esse filtro é estável.
+     */
+    @Query("select n from Nota n join fetch n.usuario where n.midia.id = :midiaId " +
+           "and n.usuario.id in (select mb.usuario.id from MembroLista mb where mb.lista.id = :listaId)")
+    List<Nota> findByMidiaIdAndListaId(@Param("midiaId") Long midiaId, @Param("listaId") Long listaId);
 }

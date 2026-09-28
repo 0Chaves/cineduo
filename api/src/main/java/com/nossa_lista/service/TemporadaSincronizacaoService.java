@@ -16,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Busca temporadas/episódios no provedor de origem de uma mídia e persiste.
@@ -75,6 +78,47 @@ public class TemporadaSincronizacaoService {
         return temporadas;
     }
 
+    /**
+     * Usado pelo refresh administrativo (MidiaAtualizacaoService): busca a
+     * lista fresca do provedor e insere só as combinações (temporada,episodio)
+     * por número que ainda não existem - nunca edita ou remove o que já está
+     * lá, pra não perder o progresso (EpisodioAssistido) de nenhuma lista.
+     * Diferente de buscarESincronizar (primeira sincronização, do zero), aqui
+     * a mídia já pode ter temporadas. Devolve se algo novo foi inserido.
+     */
+    @Transactional
+    public boolean sincronizarNovosEpisodios(Midia midia) {
+        List<TemporadaExternaDTO> externas = catalogoService.buscarTemporadas(midia.getOrigem(), midia.getIdExterno(), midia.getTipo());
+        if (externas.isEmpty()) {
+            return false;
+        }
+        List<Temporada> existentes = temporadaRepository.findByMidiaIdComEpisodiosOrderByNumero(midia.getId());
+        Map<Integer, Temporada> temporadasPorNumero = existentes.stream()
+                .collect(Collectors.toMap(Temporada::getNumero, t -> t));
+
+        boolean mudou = false;
+        for (TemporadaExternaDTO t : externas) {
+            Temporada existente = temporadasPorNumero.get(t.numero());
+            if (existente == null) {
+                // Temporada inteira nova (ex: 2ª temporada anunciada) - cria do zero.
+                Temporada nova = temporadaRepository.save(Temporada.builder().midia(midia).numero(t.numero()).nome(t.nome()).build());
+                episodioRepository.saveAll(t.episodios().stream().map(e -> paraEpisodio(nova, e, midia)).toList());
+                mudou = true;
+                continue;
+            }
+            Set<Integer> episodiosExistentes = existente.getEpisodios().stream().map(Episodio::getNumero).collect(Collectors.toSet());
+            List<Episodio> novos = t.episodios().stream()
+                    .filter(e -> !episodiosExistentes.contains(e.numero()))
+                    .map(e -> paraEpisodio(existente, e, midia))
+                    .toList();
+            if (!novos.isEmpty()) {
+                episodioRepository.saveAll(novos);
+                mudou = true;
+            }
+        }
+        return mudou;
+    }
+
     /** Fallback de duração: quando o provedor não manda (AniList/OMDb sempre, TMDB às vezes), usa a duração média já salva na mídia. */
     private Episodio paraEpisodio(Temporada temporada, EpisodioExternoDTO e, Midia midia) {
         return Episodio.builder()
@@ -84,7 +128,6 @@ public class TemporadaSincronizacaoService {
                 .dataExibicao(e.dataExibicao())
                 .duracaoMinutos(e.duracaoMinutos() != null ? e.duracaoMinutos() : midia.getDuracaoMinutos())
                 .capaUrl(e.capaUrl())
-                .assistido(false)
                 .build();
     }
 }

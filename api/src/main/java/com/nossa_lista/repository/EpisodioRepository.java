@@ -20,7 +20,4 @@ public interface EpisodioRepository extends JpaRepository<Episodio, Long> {
 
     @Query("select e from Episodio e where e.temporada.midia.id = :midiaId")
     List<Episodio> findByMidiaId(@Param("midiaId") Long midiaId);
-
-    @Query("select coalesce(sum(e.duracaoMinutos), 0) from Episodio e where e.temporada.midia.id = :midiaId and e.assistido = true")
-    int somarMinutosAssistidos(@Param("midiaId") Long midiaId);
 }

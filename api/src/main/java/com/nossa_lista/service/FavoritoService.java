@@ -1,7 +1,7 @@
 package com.nossa_lista.service;
 
 import com.nossa_lista.domain.Favorito;
-import com.nossa_lista.domain.Midia;
+import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.enums.StatusMidia;
 import com.nossa_lista.exception.RecursoNaoEncontradoException;
@@ -34,11 +34,11 @@ public class FavoritoService {
 
     @Transactional
     public Favorito adicionar(Long midiaId, Usuario usuarioAtual) {
-        // buscarComPermissao garante 404 se a mídia não existir e 403 se o
-        // usuário não for membro da lista dona dela - mesma trava usada por
-        // notas/comentários/episódios, sem precisar reescrever aqui.
-        Midia midia = midiaService.buscarComPermissao(midiaId, usuarioAtual);
-        if (midia.getStatus() != StatusMidia.ASSISTIDO) {
+        // buscarComPermissao garante 404 se a mídia não existir e 403 se a
+        // lista de quem chamou não tiver essa mídia associada - mesma trava
+        // usada por notas/comentários/episódios, sem precisar reescrever aqui.
+        MidiaLista item = midiaService.buscarComPermissao(midiaId, usuarioAtual);
+        if (item.getStatus() != StatusMidia.ASSISTIDO) {
             throw new RegraDeNegocioException("Só é possível favoritar um título já assistido.");
         }
         if (favoritoRepository.existsByMidiaIdAndUsuarioId(midiaId, usuarioAtual.getId())) {
@@ -46,7 +46,7 @@ public class FavoritoService {
         }
 
         try {
-            return favoritoRepository.save(Favorito.builder().midia(midia).usuario(usuarioAtual).build());
+            return favoritoRepository.save(Favorito.builder().midia(item.getMidia()).usuario(usuarioAtual).build());
         } catch (DataIntegrityViolationException ex) {
             // Mesma corrida já tratada em ListaService.entrarNaLista: a checagem
             // acima não protege contra dois toques concorrentes no mesmo "+" -
