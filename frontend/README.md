@@ -57,8 +57,13 @@ flutter build apk --release --dart-define=API_BASE_URL=https://seu-dominio.com/a
 
 ### Gerar um APK
 
+**Atenção**: sem `--dart-define=API_BASE_URL=...`, o APK gerado aponta pro
+endereço padrão do emulador (`http://10.0.2.2:8080/api`), não pra produção —
+ver "Apontar para a API" acima. Pra instalar num celular de verdade contra a
+API já implantada:
+
 ```bash
-flutter build apk --release
+flutter build apk --release --dart-define=API_BASE_URL=https://SEU_DOMINIO/api
 ```
 
 O arquivo fica em `build/app/outputs/flutter-apk/app-release.apk`.

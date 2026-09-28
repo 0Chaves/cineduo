@@ -1,4 +1,11 @@
 {$DOMAIN} {
+	# Log de acesso (método, caminho, status, IP) pra "docker compose logs
+	# caddy" mostrar o que de fato chega e volta em cada requisição - sem
+	# isso não há como saber, depois do fato, se um request específico do
+	# app recebeu o status que a API devolveu ou algo diferente. Não loga o
+	# header Authorization nem o corpo, só metadados da requisição/resposta.
+	log
+
 	# flush_interval -1 desativa o buffer do proxy para respostas em streaming
 	# (necessário para o endpoint SSE /listas/eventos entregar os eventos
 	# em tempo real, em vez de só quando o buffer enche).
