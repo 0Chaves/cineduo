@@ -75,6 +75,7 @@ class AppState extends ChangeNotifier {
 
   bool _isBootstrapping = true;
   bool _isLoading = false;
+  bool _carregandoMinhaLista = false;
   String? _erro;
 
   AppThemeMode _themeMode = AppThemeMode.noir;
@@ -98,6 +99,7 @@ class AppState extends ChangeNotifier {
   List<Favorito> get favoritos => List.unmodifiable(_favoritos);
   bool get isBootstrapping => _isBootstrapping;
   bool get isLoading => _isLoading;
+  bool get carregandoMinhaLista => _carregandoMinhaLista;
   String? get erro => _erro;
   AppThemeMode get themeMode => _themeMode;
   /// E-mail salvo (preferência local pura, sem relação com a sessão/token) —
@@ -168,12 +170,8 @@ class AppState extends ChangeNotifier {
       try {
         _usuarioAtual = await _authService.obterMe();
         _carregarUltimaAtividadeVista();
-        _minhaLista = await _listaService.minha();
-        if (_minhaLista != null) {
-          await _carregarMidiasSilenciosamente();
-          await _carregarAtividadesSilenciosamente();
-          await _carregarFavoritosSilenciosamente();
-          _conectarEventos();
+        if (!_usuarioAtual!.primeiroLogin) {
+          await carregarMinhaLista();
         }
       } on ApiException {
         // Servidor confirmou que o token é inválido/expirado.
@@ -190,6 +188,30 @@ class AppState extends ChangeNotifier {
 
     _isBootstrapping = false;
     notifyListeners();
+  }
+
+  /// Busca a lista do usuário e, se conseguir, tudo que depende dela (mídias,
+  /// atividades, favoritos, eventos em tempo real). Quem decide SE o usuário
+  /// tem lista é a flag `primeiroLogin` (ver AuthGate) - uma falha aqui não
+  /// significa mais "não tem lista", só "não deu pra carregar agora"; a tela
+  /// correspondente mostra um retry em vez de cair na tela de criar lista.
+  Future<void> carregarMinhaLista() async {
+    _carregandoMinhaLista = true;
+    notifyListeners();
+    try {
+      _minhaLista = await _listaService.minha();
+      if (_minhaLista != null) {
+        await _carregarMidiasSilenciosamente();
+        await _carregarAtividadesSilenciosamente();
+        await _carregarFavoritosSilenciosamente();
+        _conectarEventos();
+      }
+    } catch (_) {
+      _minhaLista = null;
+    } finally {
+      _carregandoMinhaLista = false;
+      notifyListeners();
+    }
   }
 
   Future<T?> _executar<T>(Future<T> Function() acao) async {
@@ -260,30 +282,13 @@ class AppState extends ChangeNotifier {
     await _tokenStorage.writeRefresh(resultado.refreshToken);
     _usuarioAtual = resultado.usuario;
     _carregarUltimaAtividadeVista();
-    try {
-      // ListaService.minha() já devolve null só pro 404 de verdade ("o
-      // usuário não tem lista"); qualquer outra falha (rede, timeout, backend
-      // instável logo após um deploy) ela relança. Tratar essas duas
-      // situações como se fossem a mesma coisa mandaria pra tela de
-      // criar/entrar em lista alguém que já TEM lista, só porque não deu pra
-      // confirmar a tempo - com o risco de clicar em "criar lista" e duplicar.
-      _minhaLista = await _listaService.minha();
-      if (_minhaLista != null) {
-        await _carregarMidiasSilenciosamente();
-        await _carregarAtividadesSilenciosamente();
-        await _carregarFavoritosSilenciosamente();
-        _conectarEventos();
-      }
-    } catch (e) {
-      // Não sabemos se o usuário tem lista ou não - desfaz o login em vez de
-      // arriscar mostrar a tela errada. Os tokens já gravados não atrapalham:
-      // uma nova tentativa de login simplesmente os sobrescreve.
-      _usuarioAtual = null;
-      _erro = e is ApiException ? e.mensagem : 'Login feito, mas não foi possível confirmar sua lista. Tente novamente.';
-      notifyListeners();
-      return false;
-    }
+    // Notifica já com o usuário definido - a AuthGate decide entre tela de
+    // criar lista e catálogo pela flag primeiroLogin, sem esperar o fetch da
+    // lista abaixo (que só serve pra carregar os DADOS de quem já tem uma).
     notifyListeners();
+    if (!resultado.usuario.primeiroLogin) {
+      await carregarMinhaLista();
+    }
     return true;
   }
 
@@ -334,6 +339,11 @@ class AppState extends ChangeNotifier {
     if (lista == null) return false;
     _minhaLista = lista;
     _aguardandoConfirmacaoConvite = true;
+    // O backend já virou a flag no banco (ver ListaService.criarLista) - isso
+    // só espelha localmente, já que a resposta aqui é a lista, não o usuário
+    // atualizado. Sem isso, a AuthGate ainda leria primeiroLogin=true e
+    // voltaria pra tela de criar lista ao confirmar o convite.
+    if (_usuarioAtual != null) _usuarioAtual = _usuarioAtual!.copyWith(primeiroLogin: false);
     _conectarEventos();
     notifyListeners();
     return true;
@@ -348,6 +358,7 @@ class AppState extends ChangeNotifier {
     final lista = await _executar(() => _listaService.entrar(codigoConvite));
     if (lista == null) return false;
     _minhaLista = lista;
+    if (_usuarioAtual != null) _usuarioAtual = _usuarioAtual!.copyWith(primeiroLogin: false);
     _conectarEventos();
     await _carregarMidiasSilenciosamente();
     await _carregarAtividadesSilenciosamente();

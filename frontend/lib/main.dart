@@ -8,6 +8,7 @@ import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'state/app_state.dart';
 import 'theme/app_colors.dart';
+import 'theme/app_text.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,10 +76,57 @@ class AuthGate extends StatelessWidget {
       return const LoginScreen();
     }
 
-    if (app.minhaLista == null || app.aguardandoConfirmacaoConvite) {
+    // Quem tem lista é decidido pela flag primeiroLogin (persistida no banco,
+    // ver Usuario.primeiroLogin) - não pelo sucesso de GET /listas/minha ter
+    // voltado a tempo. Antes disso, uma falha/demora passageira nesse fetch
+    // fazia quem já tinha lista ver a tela de criação por um instante.
+    if (app.usuarioAtual!.primeiroLogin || app.aguardandoConfirmacaoConvite) {
       return const ConnectListScreen();
     }
 
+    if (app.minhaLista == null) {
+      return const _CarregandoListaScreen();
+    }
+
     return const HomeShell();
+  }
+}
+
+/// Mostrada para quem já sabemos que tem lista (primeiroLogin == false) mas
+/// cujos dados (GET /listas/minha) ainda não voltaram ou falharam - nunca cai
+/// na tela de criar lista, já que sabemos que ela existe.
+class _CarregandoListaScreen extends StatelessWidget {
+  const _CarregandoListaScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    return Scaffold(
+      backgroundColor: AppColors.noir.background,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(color: AppColors.noir.accent),
+            if (!app.carregandoMinhaLista) ...[
+              const SizedBox(height: 24),
+              Text(
+                'Não foi possível carregar sua lista.',
+                style: AppText.body(color: AppColors.noir.textSecondary),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () => context.read<AppState>().carregarMinhaLista(),
+                child: Text(
+                  'Tentar novamente',
+                  style: AppText.body(color: AppColors.noir.accent, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }

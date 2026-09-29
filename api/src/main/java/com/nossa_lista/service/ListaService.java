@@ -7,6 +7,7 @@ import com.nossa_lista.exception.RecursoNaoEncontradoException;
 import com.nossa_lista.exception.RegraDeNegocioException;
 import com.nossa_lista.repository.ListaRepository;
 import com.nossa_lista.repository.MembroListaRepository;
+import com.nossa_lista.repository.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,6 +27,7 @@ public class ListaService {
 
     private final ListaRepository listaRepository;
     private final MembroListaRepository membroListaRepository;
+    private final UsuarioRepository usuarioRepository;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Transactional
@@ -46,6 +48,8 @@ public class ListaService {
                 .usuario(criador)
                 .vaga(1)
                 .build());
+
+        marcarComoNaoPrimeiroLogin(criador);
 
         return lista;
     }
@@ -77,6 +81,8 @@ public class ListaService {
             throw new RegraDeNegocioException("Esta lista já tem o número máximo de membros.");
         }
 
+        marcarComoNaoPrimeiroLogin(usuario);
+
         return lista;
     }
 
@@ -104,6 +110,17 @@ public class ListaService {
         if (!membroListaRepository.existsByListaIdAndUsuarioId(listaId, usuarioId)) {
             throw new AccessDeniedException("Você não é membro desta lista.");
         }
+    }
+
+    /**
+     * O usuarioAtual injetado via @AuthenticationPrincipal vem de uma consulta
+     * feita pelo JwtAuthenticationFilter, fora da transação deste método - não
+     * dá pra confiar em dirty-checking automático pra persistir essa mudança,
+     * por isso o save explícito.
+     */
+    private void marcarComoNaoPrimeiroLogin(Usuario usuario) {
+        usuario.setPrimeiroLogin(false);
+        usuarioRepository.save(usuario);
     }
 
     private String gerarCodigoConvite() {
