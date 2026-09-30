@@ -18,6 +18,14 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _lembrarEmail = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final emailLembrado = context.read<AppState>().emailLembrado;
+    if (emailLembrado != null) _emailController.text = emailLembrado;
+  }
 
   @override
   void dispose() {
@@ -29,8 +37,13 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _handleSubmit() async {
     if (_formKey.currentState?.validate() != true) return;
     final app = context.read<AppState>();
-    final ok = await app.login(email: _emailController.text.trim(), password: _passwordController.text);
-    if (!mounted || ok) return;
+    final email = _emailController.text.trim();
+    final ok = await app.login(email: email, password: _passwordController.text);
+    if (!mounted) return;
+    if (ok) {
+      await app.definirEmailLembrado(_lembrarEmail ? email : null);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(app.erro ?? 'Não foi possível entrar.')),
     );
@@ -69,16 +82,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     const SizedBox(height: 12),
                     Container(
-                      width: 52,
-                      height: 52,
+                      width: 64,
+                      height: 64,
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: colors.accent.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(18),
                         boxShadow: [
                           BoxShadow(color: colors.accent.withOpacity(0.35), blurRadius: 20),
                         ],
                       ),
-                      child: Icon(Icons.favorite, color: colors.accent, size: 28),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.asset('lib/assets/images/icon.png', fit: BoxFit.cover),
                     ),
                     const SizedBox(height: 12),
                     Text(
@@ -146,7 +159,33 @@ class _LoginScreenState extends State<LoginScreen> {
                                 onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                               ),
                             ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 12),
+                            GestureDetector(
+                              onTap: () => setState(() => _lembrarEmail = !_lembrarEmail),
+                              behavior: HitTestBehavior.opaque,
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: Checkbox(
+                                      value: _lembrarEmail,
+                                      onChanged: (v) => setState(() => _lembrarEmail = v ?? true),
+                                      activeColor: colors.accent,
+                                      checkColor: Colors.white,
+                                      side: BorderSide(color: colors.borderStrong),
+                                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Lembrar meu e-mail',
+                                    style: AppText.body(color: colors.textSecondary, fontSize: 13),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
                             SizedBox(
                               height: 52,
                               child: ElevatedButton(

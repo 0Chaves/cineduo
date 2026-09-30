@@ -27,6 +27,14 @@ public class MembroLista {
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
 
+    /**
+     * 1 (criador) ou 2 (quem entra com o código) - UNIQUE(lista_id, vaga) no
+     * banco é o que de fato impede uma lista de passar de 2 membros, mesmo
+     * sob duas entradas concorrentes (ver ListaService.entrarNaLista).
+     */
+    @Column(nullable = false)
+    private int vaga;
+
     @Column(name = "entrou_em", updatable = false)
     private LocalDateTime entrouEm;
 

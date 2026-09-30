@@ -2,6 +2,7 @@ package com.nossa_lista.service;
 
 import com.nossa_lista.domain.Comentario;
 import com.nossa_lista.domain.Midia;
+import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.exception.RecursoNaoEncontradoException;
 import com.nossa_lista.repository.ComentarioRepository;
@@ -18,16 +19,19 @@ public class ComentarioService {
 
     private final ComentarioRepository comentarioRepository;
     private final MidiaService midiaService;
+    private final ListaEventBroker listaEventBroker;
+    private final AtividadeService atividadeService;
 
     @Transactional(readOnly = true)
     public List<Comentario> listar(Long midiaId, Usuario usuarioAtual) {
-        midiaService.buscarComPermissao(midiaId, usuarioAtual);
-        return comentarioRepository.findByMidiaIdOrderByCriadoEmAsc(midiaId);
+        MidiaLista item = midiaService.buscarComPermissao(midiaId, usuarioAtual);
+        return comentarioRepository.findByMidiaIdAndListaIdOrderByCriadoEmAsc(midiaId, item.getLista().getId());
     }
 
     @Transactional
     public Comentario adicionar(Long midiaId, String texto, Usuario usuarioAtual) {
-        Midia midia = midiaService.buscarComPermissao(midiaId, usuarioAtual);
+        MidiaLista item = midiaService.buscarComPermissao(midiaId, usuarioAtual);
+        Midia midia = item.getMidia();
 
         Comentario comentario = Comentario.builder()
                 .midia(midia)
@@ -35,12 +39,15 @@ public class ComentarioService {
                 .texto(texto)
                 .build();
 
-        return comentarioRepository.save(comentario);
+        comentario = comentarioRepository.save(comentario);
+        listaEventBroker.comentarioAtualizado(item.getLista().getId(), midiaId);
+        atividadeService.comentarioAdicionado(item.getLista(), midia, texto, usuarioAtual);
+        return comentario;
     }
 
     @Transactional
     public void remover(Long midiaId, Long comentarioId, Usuario usuarioAtual) {
-        midiaService.buscarComPermissao(midiaId, usuarioAtual);
+        MidiaLista item = midiaService.buscarComPermissao(midiaId, usuarioAtual);
 
         Comentario comentario = comentarioRepository.findById(comentarioId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Comentário não encontrado."));
@@ -50,5 +57,6 @@ public class ComentarioService {
         }
 
         comentarioRepository.delete(comentario);
+        listaEventBroker.comentarioAtualizado(item.getLista().getId(), midiaId);
     }
 }

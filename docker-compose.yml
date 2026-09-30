@@ -32,6 +32,22 @@ services:
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       TMDB_API_READ_ACCESS_TOKEN: ${TMDB_API_READ_ACCESS_TOKEN:-}
       OMDB_API_KEY: ${OMDB_API_KEY:-}
+      APP_UPLOAD_DIR: /app/uploads
+      APP_UPLOAD_URL_BASE: https://${DOMAIN:?defina DOMAIN no .env}/api/uploads
+    volumes:
+      - avatar_uploads:/app/uploads
+    healthcheck:
+      # Rota POST-only, sem autenticação: GET aqui sempre devolve 405, mas só
+      # depois que Tomcat + o filtro de segurança + o DispatcherServlet
+      # estiverem todos de pé - por isso serve de sinal de "pronto pra
+      # tráfego" mesmo sem endpoint dedicado de health (sem Actuator no
+      # projeto). O curl sem "-f" conta qualquer resposta HTTP como sucesso -
+      # só falha se ninguém estiver escutando ainda.
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8080/api/auth/login"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
 
   caddy:
     image: caddy:2-alpine
@@ -46,9 +62,16 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - api
+      api:
+        # Antes só esperava o container existir, não a aplicação ficar
+        # pronta - essa VM leva quase 90s pra subir (Hikari + JPA + o filtro
+        # de JWT), e nesse meio-tempo o Caddy já começava a mandar tráfego
+        # pra cá, gerando erros passageiros bem na janela em que alguém
+        # tentasse usar o app logo após um deploy.
+        condition: service_healthy
 
 volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  avatar_uploads:

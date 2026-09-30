@@ -1,17 +1,28 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/api_exception.dart';
+import '../models/atividade.dart';
+import '../models/favorito.dart';
 import '../models/lista.dart';
 import '../models/midia.dart';
+import '../models/temporada.dart';
 import '../models/usuario.dart';
 import '../services/api_client.dart';
+import '../services/atividade_service.dart';
 import '../services/auth_service.dart';
+import '../services/favorito_service.dart';
+import '../services/lista_evento_service.dart';
 import '../services/lista_service.dart';
 import '../services/midia_service.dart';
+import '../services/temporada_service.dart';
 import '../services/token_storage.dart';
+import '../services/usuario_service.dart';
 
-enum ActiveTab { inicio, historias, perfil }
+enum ActiveTab { inicio, historias, atividades, perfil }
 
 /// Tema visual do app (equivalente ao ThemeMode do Flutter, renomeado para
 /// não colidir com o ThemeMode nativo).
@@ -20,6 +31,11 @@ enum AppThemeMode { noir, blush }
 enum SortOption { alphabetical, recentWatched, highestRating, recentlyAdded }
 
 const _kThemeKey = 'cineduo_theme';
+const _kEmailLembradoKey = 'cineduo_email_lembrado';
+/// Prefixo da marca d'água de "até onde o usuário já viu o feed". A chave leva
+/// o id do usuário no fim porque a preferência é do aparelho: sem isso, quem
+/// logasse depois herdaria a marca do usuário anterior.
+const _kUltimaAtividadeVistaKeyPrefix = 'cineduo_ultima_atividade_vista_';
 
 /// Estado global do app, agora apoiado na API Nossa Lista em vez de dados
 /// locais/mock. Continua um único ChangeNotifier via `provider` — não há
@@ -30,10 +46,32 @@ class AppState extends ChangeNotifier {
   late final AuthService _authService = AuthService(_api);
   late final ListaService _listaService = ListaService(_api);
   late final MidiaService _midiaService = MidiaService(_api);
+  late final AtividadeService _atividadeService = AtividadeService(_api);
+  late final UsuarioService _usuarioService = UsuarioService(_api);
+  late final TemporadaService _temporadaService = TemporadaService(_api);
+  late final FavoritoService _favoritoService = FavoritoService(_api);
+  late final ListaEventoService _eventoService = ListaEventoService(_tokenStorage);
+  StreamSubscription<ListaEvento>? _eventoSubscription;
+
+  /// Emite o id da mídia sempre que um comentário dela é adicionado ou
+  /// removido por qualquer membro da lista - o modal de detalhes (que carrega
+  /// os comentários por fora deste estado, sob demanda) escuta isso pra se
+  /// atualizar em tempo real sem precisar fechar e reabrir.
+  final _comentariosAtualizadosController = StreamController<int>.broadcast();
+  Stream<int> get comentariosAtualizados => _comentariosAtualizadosController.stream;
+
+  /// Emite o id da mídia sempre que um episódio dela é marcado/desmarcado por
+  /// qualquer membro da lista - a tela de detalhes escuta isso pra recarregar
+  /// as temporadas em tempo real, mesmo padrão de comentariosAtualizados.
+  final _episodiosAtualizadosController = StreamController<int>.broadcast();
+  Stream<int> get episodiosAtualizados => _episodiosAtualizadosController.stream;
 
   Usuario? _usuarioAtual;
   Lista? _minhaLista;
   List<Midia> _midias = [];
+  List<Atividade> _atividades = [];
+  List<Favorito> _favoritos = [];
+  int _ultimaAtividadeVistaId = 0;
 
   bool _isBootstrapping = true;
   bool _isLoading = false;
@@ -42,27 +80,82 @@ class AppState extends ChangeNotifier {
   AppThemeMode _themeMode = AppThemeMode.noir;
   ActiveTab _activeTab = ActiveTab.inicio;
   String _searchQuery = '';
-  String? _selectedLetter;
-  StatusMidia? _statusFilter;
-  SortOption _sortBy = SortOption.alphabetical;
+  StatusMidia _statusFilter = StatusMidia.fila;
+  SortOption _sortBy = SortOption.recentlyAdded;
 
   SharedPreferences? _prefs;
+
+  /// Renovação de token em andamento, compartilhada entre chamadas
+  /// concorrentes: o refresh token é de uso único, então se duas chamadas
+  /// expirassem ao mesmo tempo e cada uma tentasse renovar por conta própria,
+  /// a segunda receberia um token já rotacionado pela primeira e falharia.
+  Future<bool>? _renovacaoEmAndamento;
 
   Usuario? get usuarioAtual => _usuarioAtual;
   Lista? get minhaLista => _minhaLista;
   List<Midia> get midias => List.unmodifiable(_midias);
+  List<Atividade> get atividades => List.unmodifiable(_atividades);
+  List<Favorito> get favoritos => List.unmodifiable(_favoritos);
   bool get isBootstrapping => _isBootstrapping;
   bool get isLoading => _isLoading;
   String? get erro => _erro;
   AppThemeMode get themeMode => _themeMode;
+  /// E-mail salvo (preferência local pura, sem relação com a sessão/token) —
+  /// sobrevive a logout e à expiração do refresh token, para que a tela de
+  /// login já venha com o campo preenchido.
+  String? get emailLembrado => _prefs?.getString(_kEmailLembradoKey);
   ActiveTab get activeTab => _activeTab;
   String get searchQuery => _searchQuery;
-  String? get selectedLetter => _selectedLetter;
-  StatusMidia? get statusFilter => _statusFilter;
+  StatusMidia get statusFilter => _statusFilter;
   SortOption get sortBy => _sortBy;
 
   AppState() {
+    _api.onUnauthorized = _tentarRenovarToken;
+    _eventoService.aoTokenExpirado = _tentarRenovarToken;
     _bootstrap();
+  }
+
+  @override
+  void dispose() {
+    _desconectarEventos();
+    _comentariosAtualizadosController.close();
+    _episodiosAtualizadosController.close();
+    super.dispose();
+  }
+
+  void _conectarEventos() {
+    _eventoSubscription ??= _eventoService.eventos.listen((evento) {
+      switch (evento.tipo) {
+        case 'midia-atualizada':
+          _atualizarMidiasEmTempoReal();
+        case 'comentario-atualizado':
+          if (evento.midiaId != null) _comentariosAtualizadosController.add(evento.midiaId!);
+        case 'episodios-atualizados':
+          if (evento.midiaId != null) _episodiosAtualizadosController.add(evento.midiaId!);
+        case 'atividade-criada':
+          _atualizarAtividadesEmTempoReal();
+      }
+    });
+    _eventoService.conectar();
+  }
+
+  Future<void> _atualizarMidiasEmTempoReal() async {
+    await _carregarMidiasSilenciosamente();
+    notifyListeners();
+  }
+
+  Future<void> _atualizarAtividadesEmTempoReal() async {
+    await _carregarAtividadesSilenciosamente();
+    // Com a aba aberta o usuário está vendo a atividade chegar, então ela já
+    // nasce vista - o badge não deve piscar no ícone embaixo dele.
+    if (_activeTab == ActiveTab.atividades) _marcarAtividadesComoVistas();
+    notifyListeners();
+  }
+
+  void _desconectarEventos() {
+    _eventoSubscription?.cancel();
+    _eventoSubscription = null;
+    _eventoService.desconectar();
   }
 
   Future<void> _bootstrap() async {
@@ -74,9 +167,13 @@ class AppState extends ChangeNotifier {
     if (token != null) {
       try {
         _usuarioAtual = await _authService.obterMe();
+        _carregarUltimaAtividadeVista();
         _minhaLista = await _listaService.minha();
         if (_minhaLista != null) {
           await _carregarMidiasSilenciosamente();
+          await _carregarAtividadesSilenciosamente();
+          await _carregarFavoritosSilenciosamente();
+          _conectarEventos();
         }
       } on ApiException {
         // Servidor confirmou que o token é inválido/expirado.
@@ -120,18 +217,71 @@ class AppState extends ChangeNotifier {
 
   // ---- Auth ----
 
+  /// Chamado pelo ApiClient e pelo ListaEventoService quando uma chamada
+  /// autenticada volta com 401 - tenta trocar o refresh token guardado por um
+  /// par novo de tokens. Se conseguir, quem chamou repete a operação
+  /// original; se não, a sessão local é encerrada e o usuário cai de volta na
+  /// tela de login.
+  Future<bool> _tentarRenovarToken() {
+    return _renovacaoEmAndamento ??= _renovarToken().whenComplete(() => _renovacaoEmAndamento = null);
+  }
+
+  Future<bool> _renovarToken() async {
+    final refreshToken = await _tokenStorage.readRefresh();
+    if (refreshToken == null) return false;
+    try {
+      final resultado = await _authService.renovar(refreshToken);
+      await _tokenStorage.write(resultado.token);
+      await _tokenStorage.writeRefresh(resultado.refreshToken);
+      return true;
+    } catch (_) {
+      await _encerrarSessaoLocalmente();
+      return false;
+    }
+  }
+
+  Future<void> _encerrarSessaoLocalmente() async {
+    _desconectarEventos();
+    await _tokenStorage.clear();
+    _usuarioAtual = null;
+    _minhaLista = null;
+    _midias = [];
+    _atividades = [];
+    _favoritos = [];
+    _ultimaAtividadeVistaId = 0;
+    _aguardandoConfirmacaoConvite = false;
+    notifyListeners();
+  }
+
   Future<bool> login({required String email, required String password}) async {
     final resultado = await _executar(() => _authService.login(email: email, password: password));
     if (resultado == null) return false;
     await _tokenStorage.write(resultado.token);
+    await _tokenStorage.writeRefresh(resultado.refreshToken);
     _usuarioAtual = resultado.usuario;
+    _carregarUltimaAtividadeVista();
     try {
+      // ListaService.minha() já devolve null só pro 404 de verdade ("o
+      // usuário não tem lista"); qualquer outra falha (rede, timeout, backend
+      // instável logo após um deploy) ela relança. Tratar essas duas
+      // situações como se fossem a mesma coisa mandaria pra tela de
+      // criar/entrar em lista alguém que já TEM lista, só porque não deu pra
+      // confirmar a tempo - com o risco de clicar em "criar lista" e duplicar.
       _minhaLista = await _listaService.minha();
-      if (_minhaLista != null) await _carregarMidiasSilenciosamente();
-    } catch (_) {
-      // 404 (sem lista ainda) ou qualquer outra falha aqui não deve impedir
-      // o login de ter sucesso - o usuário só cai na tela de conectar lista.
-      _minhaLista = null;
+      if (_minhaLista != null) {
+        await _carregarMidiasSilenciosamente();
+        await _carregarAtividadesSilenciosamente();
+        await _carregarFavoritosSilenciosamente();
+        _conectarEventos();
+      }
+    } catch (e) {
+      // Não sabemos se o usuário tem lista ou não - desfaz o login em vez de
+      // arriscar mostrar a tela errada. Os tokens já gravados não atrapalham:
+      // uma nova tentativa de login simplesmente os sobrescreve.
+      _usuarioAtual = null;
+      _erro = e is ApiException ? e.mensagem : 'Login feito, mas não foi possível confirmar sua lista. Tente novamente.';
+      notifyListeners();
+      return false;
     }
     notifyListeners();
     return true;
@@ -141,6 +291,7 @@ class AppState extends ChangeNotifier {
     final resultado = await _executar(() => _authService.registrar(nome: nome, email: email, password: password));
     if (resultado == null) return false;
     await _tokenStorage.write(resultado.token);
+    await _tokenStorage.writeRefresh(resultado.refreshToken);
     _usuarioAtual = resultado.usuario;
     _minhaLista = null;
     notifyListeners();
@@ -148,12 +299,25 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await _tokenStorage.clear();
-    _usuarioAtual = null;
-    _minhaLista = null;
-    _midias = [];
-    _aguardandoConfirmacaoConvite = false;
+    final refreshToken = await _tokenStorage.readRefresh();
+    if (refreshToken != null) {
+      try {
+        await _authService.logout(refreshToken);
+      } catch (_) {
+        // Melhor esforço - mesmo com a API fora do ar, o usuário precisa
+        // conseguir sair localmente. O refresh token só fica órfão no
+        // servidor até expirar sozinho.
+      }
+    }
+    await _encerrarSessaoLocalmente();
+  }
+
+  Future<bool> atualizarAvatar(File imagem) async {
+    final usuarioAtualizado = await _executar(() => _usuarioService.atualizarAvatar(imagem));
+    if (usuarioAtualizado == null) return false;
+    _usuarioAtual = usuarioAtualizado;
     notifyListeners();
+    return true;
   }
 
   // ---- Lista ----
@@ -170,6 +334,7 @@ class AppState extends ChangeNotifier {
     if (lista == null) return false;
     _minhaLista = lista;
     _aguardandoConfirmacaoConvite = true;
+    _conectarEventos();
     notifyListeners();
     return true;
   }
@@ -183,7 +348,10 @@ class AppState extends ChangeNotifier {
     final lista = await _executar(() => _listaService.entrar(codigoConvite));
     if (lista == null) return false;
     _minhaLista = lista;
+    _conectarEventos();
     await _carregarMidiasSilenciosamente();
+    await _carregarAtividadesSilenciosamente();
+    await _carregarFavoritosSilenciosamente();
     notifyListeners();
     return true;
   }
@@ -209,28 +377,6 @@ class AppState extends ChangeNotifier {
 
   Future<bool> adicionarMidiaExterna({required OrigemMidia origem, required String idExterno, required TipoMidia tipo}) async {
     final midia = await _executar(() => _midiaService.adicionarExterno(origem: origem, idExterno: idExterno, tipo: tipo));
-    if (midia == null) return false;
-    _midias = [midia, ..._midias];
-    notifyListeners();
-    return true;
-  }
-
-  Future<bool> adicionarMidiaManual({
-    required TipoMidia tipo,
-    required String titulo,
-    String? tituloOriginal,
-    String? sinopse,
-    String? capaUrl,
-    int? ano,
-  }) async {
-    final midia = await _executar(() => _midiaService.adicionarManual(
-          tipo: tipo,
-          titulo: titulo,
-          tituloOriginal: tituloOriginal,
-          sinopse: sinopse,
-          capaUrl: capaUrl,
-          ano: ano,
-        ));
     if (midia == null) return false;
     _midias = [midia, ..._midias];
     notifyListeners();
@@ -268,6 +414,92 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  // ---- Temporadas / episódios ----
+
+  Future<List<Temporada>?> listarTemporadas(int midiaId) => _executar(() => _temporadaService.listar(midiaId));
+
+  Future<Episodio?> marcarEpisodio(int midiaId, int episodioId, bool assistido) async {
+    final resultado = await _executar(() => _temporadaService.marcarEpisodio(midiaId, episodioId, assistido));
+    if (resultado == null) return null;
+    _midias = _midias.map((m) => m.id == midiaId ? resultado.midia : m).toList();
+    notifyListeners();
+    return resultado.episodio;
+  }
+
+  Future<List<Temporada>?> marcarTodosEpisodios(int midiaId) async {
+    final resultado = await _executar(() => _temporadaService.marcarTodos(midiaId));
+    if (resultado == null) return null;
+    _midias = _midias.map((m) => m.id == midiaId ? resultado.midia : m).toList();
+    notifyListeners();
+    return resultado.temporadas;
+  }
+
+  // ---- Favoritos ----
+
+  Future<bool> adicionarFavorito(int midiaId) async {
+    final favorito = await _executar(() => _favoritoService.adicionar(midiaId));
+    if (favorito == null) return false;
+    _favoritos = [..._favoritos, favorito];
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> removerFavorito(int favoritoId) async {
+    final ok = await _executar(() async {
+      await _favoritoService.remover(favoritoId);
+      return true;
+    });
+    if (ok != true) return false;
+    _favoritos = _favoritos.where((f) => f.id != favoritoId).toList();
+    notifyListeners();
+    return true;
+  }
+
+  // ---- Atividades ----
+
+  Future<void> _carregarAtividadesSilenciosamente() async {
+    try {
+      _atividades = await _atividadeService.listar();
+    } catch (_) {
+      _atividades = [];
+    }
+  }
+
+  Future<void> _carregarFavoritosSilenciosamente() async {
+    try {
+      _favoritos = await _favoritoService.listar();
+    } catch (_) {
+      _favoritos = [];
+    }
+  }
+
+  Future<void> carregarAtividades() async {
+    final resultado = await _executar(() => _atividadeService.listar());
+    if (resultado != null) _atividades = resultado;
+  }
+
+  /// Quantas atividades chegaram desde a última visita à aba Atividades. As
+  /// ações do próprio usuário ficam de fora: ele acabou de fazê-las, então não
+  /// são novidade para ele.
+  int get atividadesNaoVistas {
+    final meuId = _usuarioAtual?.id;
+    return _atividades.where((a) => a.id > _ultimaAtividadeVistaId && a.usuario.id != meuId).length;
+  }
+
+  void _carregarUltimaAtividadeVista() {
+    final usuarioId = _usuarioAtual?.id;
+    _ultimaAtividadeVistaId = usuarioId == null ? 0 : (_prefs?.getInt('$_kUltimaAtividadeVistaKeyPrefix$usuarioId') ?? 0);
+  }
+
+  void _marcarAtividadesComoVistas() {
+    final usuarioId = _usuarioAtual?.id;
+    if (usuarioId == null) return;
+    final maiorId = _atividades.fold<int>(0, (maior, a) => a.id > maior ? a.id : maior);
+    if (maiorId <= _ultimaAtividadeVistaId) return;
+    _ultimaAtividadeVistaId = maiorId;
+    _prefs?.setInt('$_kUltimaAtividadeVistaKeyPrefix$usuarioId', maiorId);
+  }
+
   Future<List<Comentario>?> listarComentarios(int id) => _executar(() => _midiaService.listarComentarios(id));
 
   Future<Comentario?> adicionarComentario(int id, String texto) => _executar(() => _midiaService.adicionarComentario(id, texto));
@@ -278,6 +510,16 @@ class AppState extends ChangeNotifier {
       return true;
     });
     return ok == true;
+  }
+
+  /// Chamado pela tela de login ao marcar/desmarcar "lembrar meu e-mail".
+  /// `null` apaga o e-mail salvo.
+  Future<void> definirEmailLembrado(String? email) async {
+    if (email == null || email.trim().isEmpty) {
+      await _prefs?.remove(_kEmailLembradoKey);
+    } else {
+      await _prefs?.setString(_kEmailLembradoKey, email.trim());
+    }
   }
 
   // ---- Tema (preferência local pura, sem relação com a API) ----
@@ -292,6 +534,7 @@ class AppState extends ChangeNotifier {
 
   void setActiveTab(ActiveTab tab) {
     _activeTab = tab;
+    if (tab == ActiveTab.atividades) _marcarAtividadesComoVistas();
     notifyListeners();
   }
 
@@ -300,12 +543,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setSelectedLetter(String? letter) {
-    _selectedLetter = letter;
-    notifyListeners();
-  }
-
-  void setStatusFilter(StatusMidia? status) {
+  void setStatusFilter(StatusMidia status) {
     _statusFilter = status;
     notifyListeners();
   }
@@ -321,13 +559,57 @@ class AppState extends ChangeNotifier {
         for (final status in StatusMidia.values) status: _midias.where((m) => m.status == status).length,
       };
 
+  /// Soma a duração (em minutos) de tudo já assistido. Séries/animes contam
+  /// pelos episódios individualmente marcados (inclusive progresso parcial de
+  /// uma série ainda "Assistindo") - não pela duração de 1 episódio × mídia
+  /// inteira, que sempre subestimava o total de uma série/anime completo.
+  /// Filmes e mídia manual (sem tracking de episódio) continuam somando a
+  /// duração total só quando o status é "Assistido".
+  int get minutosAssistidosTotais => _midias.fold(0, (soma, m) {
+        if (m.suportaEpisodios) return soma + m.minutosEpisodiosAssistidos;
+        return soma + (m.status == StatusMidia.assistido ? (m.duracaoMinutos ?? 0) : 0);
+      });
+
+  int get totalMidiasAssistidas => totalCounts[StatusMidia.assistido] ?? 0;
+
+  /// O outro membro da lista (a "dupla") - null se a lista ainda não tiver
+  /// um segundo membro.
+  Usuario? get parceiro {
+    if (_minhaLista == null || _usuarioAtual == null) return null;
+    for (final membro in _minhaLista!.membros) {
+      if (membro.id != _usuarioAtual!.id) return membro;
+    }
+    return null;
+  }
+
+  /// Mídia usada como capa do perfil: a mais recentemente assistida.
+  Midia? get midiaCapaPerfil {
+    final assistidas = _midias.where((m) => m.status == StatusMidia.assistido).toList()
+      ..sort((a, b) => (b.dataAssistido ?? '').compareTo(a.dataAssistido ?? ''));
+    return assistidas.isNotEmpty ? assistidas.first : null;
+  }
+
+  /// Favoritos do usuário atual de um tipo (filme/série/anime), na ordem em
+  /// que foram adicionados - cruza Favorito.midiaId com `_midias` porque o
+  /// backend só manda a referência, não os dados da mídia duplicados.
+  List<Midia> favoritosPorTipo(TipoMidia tipo) {
+    return _favoritos
+        .map((f) => _midias.where((m) => m.id == f.midiaId).firstOrNull)
+        .whereType<Midia>()
+        .where((m) => m.tipo == tipo)
+        .toList();
+  }
+
+  /// Mídias que o usuário pode favoritar num carrossel de um tipo: já
+  /// assistidas (regra do backend) e ainda não favoritadas.
+  List<Midia> midiasElegiveisParaFavoritar(TipoMidia tipo) {
+    final jaFavoritados = _favoritos.map((f) => f.midiaId).toSet();
+    return _midias.where((m) => m.tipo == tipo && m.status == StatusMidia.assistido && !jaFavoritados.contains(m.id)).toList();
+  }
+
   List<Midia> get filteredMidias {
     var resultado = _midias.where((midia) {
-      if (_statusFilter != null && midia.status != _statusFilter) return false;
-      if (_selectedLetter != null) {
-        final primeiraLetra = midia.titulo.trim().isNotEmpty ? midia.titulo.trim()[0].toUpperCase() : '';
-        if (primeiraLetra != _selectedLetter) return false;
-      }
+      if (midia.status != _statusFilter) return false;
       if (_searchQuery.trim().isNotEmpty) {
         if (!midia.titulo.toLowerCase().contains(_searchQuery.toLowerCase())) return false;
       }

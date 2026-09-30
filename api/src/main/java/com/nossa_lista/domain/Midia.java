@@ -1,7 +1,6 @@
 package com.nossa_lista.domain;
 
 import com.nossa_lista.enums.OrigemMidia;
-import com.nossa_lista.enums.StatusMidia;
 import com.nossa_lista.enums.TipoMidia;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
@@ -10,6 +9,12 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * Só conteúdo (título, sinopse, capa, ano, duração) - uma única linha por
+ * título, compartilhada entre todas as listas que o adicionaram. O que antes
+ * era "por lista" aqui (status, dataAssistido, adicionadoPor) mora em
+ * MidiaLista; ver MidiaLista para a associação mídia<->lista.
+ */
 @Entity
 @NoArgsConstructor
 @AllArgsConstructor
@@ -23,10 +28,6 @@ public class Midia {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "lista_id", nullable = false)
-    private Lista lista;
 
     @NotNull
     @Enumerated(EnumType.STRING)
@@ -48,13 +49,8 @@ public class Midia {
 
     private Integer ano;
 
-    @Builder.Default
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private StatusMidia status = StatusMidia.FILA;
-
-    @Column(name = "data_assistido")
-    private LocalDateTime dataAssistido;
+    @Column(name = "duracao_minutos")
+    private Integer duracaoMinutos;
 
     @NotNull
     @Enumerated(EnumType.STRING)
@@ -64,15 +60,21 @@ public class Midia {
     @Column(name = "id_externo", length = 100)
     private String idExterno;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "adicionado_por", nullable = false)
-    private Usuario adicionadoPor;
-
+    /** Quando esta mídia foi descoberta pela primeira vez (por qualquer lista). */
     @Column(name = "criado_em", updatable = false)
     private LocalDateTime criadoEm;
+
+    /** Última vez que o refresh administrativo comparou/atualizou o conteúdo com o provedor. */
+    @Column(name = "atualizado_em")
+    private LocalDateTime atualizadoEm;
 
     @PrePersist
     protected void onCreate() {
         this.criadoEm = LocalDateTime.now();
+    }
+
+    /** MANUAL nunca tem tracking de episódio; filme nunca tem, independente da origem. */
+    public boolean suportaEpisodios() {
+        return tipo != TipoMidia.FILME && origem != OrigemMidia.MANUAL;
     }
 }

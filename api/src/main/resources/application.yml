@@ -10,6 +10,18 @@ spring:
     clients:
       connect-timeout: 5s
       read-timeout: 8s
+  jpa:
+    # Desligado: com OSIV ligado, o endpoint SSE (/listas/eventos) mantém o
+    # EntityManager (e a conexão JDBC) presos pela duração inteira do stream,
+    # o que esgotava o pool do Hikari com poucos clientes conectados.
+    open-in-view: false
+  datasource:
+    hikari:
+      leak-detection-threshold: 30000
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
 server:
   port: 8080
   servlet:
@@ -64,6 +76,11 @@ api:
       # Fallback só serve para dev local - nunca usar em produção.
       secret: ${JWT_SECRET:dev-somente-nao-usar-em-producao-troque-isto}
 
+app:
+  upload:
+    dir: ${APP_UPLOAD_DIR:./uploads}
+    url-base: ${APP_UPLOAD_URL_BASE:http://localhost:8080/api/uploads}
+
 ---
 # ==========================================
 # Perfil: Producao (Nuvem com PostgreSQL)
@@ -95,3 +112,8 @@ api:
     token:
       # Sem fallback de propósito: falha rápido no boot se esquecerem de configurar.
       secret: ${JWT_SECRET}
+
+app:
+  upload:
+    dir: ${APP_UPLOAD_DIR:/app/uploads}
+    url-base: ${APP_UPLOAD_URL_BASE}

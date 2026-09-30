@@ -15,6 +15,7 @@ public record ResultadoBuscaCatalogoDTO(
         String tituloOriginal,
         String sinopse,
         String capaUrl,
-        Integer ano
+        Integer ano,
+        Integer duracaoMinutos
 ) {
 }

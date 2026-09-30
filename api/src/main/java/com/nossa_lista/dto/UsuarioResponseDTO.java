@@ -11,7 +11,8 @@ public record UsuarioResponseDTO(
         String email,
         UserRole role,
         boolean ativo,
-        LocalDateTime criadoEm
+        LocalDateTime criadoEm,
+        String avatarUrl
 ) {
     public static UsuarioResponseDTO from(Usuario usuario) {
         return new UsuarioResponseDTO(
@@ -20,7 +21,8 @@ public record UsuarioResponseDTO(
                 usuario.getEmail(),
                 usuario.getRole(),
                 usuario.isAtivo(),
-                usuario.getCriadoEm()
+                usuario.getCriadoEm(),
+                usuario.getAvatarUrl()
         );
     }
 }

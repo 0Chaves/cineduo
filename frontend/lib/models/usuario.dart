@@ -12,6 +12,7 @@ class Usuario {
   final UserRole role;
   final bool ativo;
   final String criadoEm;
+  final String? avatarUrl;
 
   const Usuario({
     required this.id,
@@ -20,6 +21,7 @@ class Usuario {
     required this.role,
     required this.ativo,
     required this.criadoEm,
+    this.avatarUrl,
   });
 
   factory Usuario.fromJson(Map<String, dynamic> json) {
@@ -30,6 +32,7 @@ class Usuario {
       role: userRoleFromApi(json['role'] as String?),
       ativo: json['ativo'] as bool? ?? true,
       criadoEm: json['criadoEm'] as String? ?? '',
+      avatarUrl: json['avatarUrl'] as String?,
     );
   }
 }

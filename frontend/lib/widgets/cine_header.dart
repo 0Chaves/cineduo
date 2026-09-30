@@ -5,25 +5,18 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 
-const _alphabet = [
-  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
-  'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
-];
-
 class CineHeader extends StatelessWidget {
   final AppColors colors;
   final TextEditingController searchController;
   final String searchQuery;
   final ValueChanged<String> onSearchChange;
-  final String? selectedLetter;
-  final ValueChanged<String?> onSelectLetter;
-  final StatusMidia? statusFilter;
-  final ValueChanged<StatusMidia?> onStatusFilterChange;
+  final StatusMidia statusFilter;
+  final ValueChanged<StatusMidia> onStatusFilterChange;
   final VoidCallback onOpenFilterModal;
   final VoidCallback onOpenAddModal;
   final AppThemeMode themeMode;
   final VoidCallback onToggleTheme;
-  final Map<StatusMidia, int> totalCounts;
+  final int totalNoCatalogo;
 
   const CineHeader({
     super.key,
@@ -31,15 +24,13 @@ class CineHeader extends StatelessWidget {
     required this.searchController,
     required this.searchQuery,
     required this.onSearchChange,
-    required this.selectedLetter,
-    required this.onSelectLetter,
     required this.statusFilter,
     required this.onStatusFilterChange,
     required this.onOpenFilterModal,
     required this.onOpenAddModal,
     required this.themeMode,
     required this.onToggleTheme,
-    required this.totalCounts,
+    required this.totalNoCatalogo,
   });
 
   @override
@@ -51,16 +42,14 @@ class CineHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colors.accent.withOpacity(0.2),
-                ),
-                child: Icon(Icons.favorite, color: colors.accent, size: 18),
-              ),
-              const SizedBox(width: 10),
+              // Container(
+              //   width: 32,
+              //   height: 32,
+              //   decoration: BoxDecoration(borderRadius: BorderRadius.circular(9)),
+              //   clipBehavior: Clip.antiAlias,
+              //   child: Image.asset('lib/assets/images/icon.png', fit: BoxFit.cover),
+              // ),
+              // const SizedBox(width: 10),
               Text('CineDuo',
                   style: AppText.display(color: colors.accent, fontSize: 20, fontWeight: FontWeight.w800)),
               const Spacer(),
@@ -115,33 +104,28 @@ class CineHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 32,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                _letterChip('Todos', selectedLetter == null, () => onSelectLetter(null), wide: true),
-                const SizedBox(width: 6),
-                ..._alphabet.map((letter) {
-                  final isSelected = selectedLetter == letter;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: _letterChip(letter, isSelected, () => onSelectLetter(isSelected ? null : letter)),
-                  );
-                }),
-              ],
-            ),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                text: 'Total de filmes/séries no catálogo: ',
+                style: AppText.body(color: colors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              TextSpan(
+                text: '$totalNoCatalogo',
+                style: AppText.body(color: colors.accent, fontSize: 12, fontWeight: FontWeight.w800),
+              ),
+            ]),
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              _statusPillButton('Fila', totalCounts[StatusMidia.fila] ?? 0, StatusMidia.fila),
+              _statusPillButton('Fila', StatusMidia.fila),
               const SizedBox(width: 6),
-              _statusPillButton('Assistindo', totalCounts[StatusMidia.assistindo] ?? 0, StatusMidia.assistindo),
+              _statusPillButton('Assistindo', StatusMidia.assistindo),
               const SizedBox(width: 6),
-              _statusPillButton('Assistidos', totalCounts[StatusMidia.assistido] ?? 0, StatusMidia.assistido),
+              _statusPillButton('Assistidos', StatusMidia.assistido),
               const SizedBox(width: 6),
-              _statusPillButton('Desistências', totalCounts[StatusMidia.desistido] ?? 0, StatusMidia.desistido),
+              _statusPillButton('Desistências', StatusMidia.desistido),
             ],
           ),
         ],
@@ -166,35 +150,11 @@ class CineHeader extends StatelessWidget {
     );
   }
 
-  Widget _letterChip(String label, bool isSelected, VoidCallback onTap, {bool wide = false}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        width: wide ? null : 28,
-        padding: wide ? const EdgeInsets.symmetric(horizontal: 12) : EdgeInsets.zero,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isSelected ? colors.accent : colors.surfaceAlt,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          label,
-          style: AppText.body(
-            color: isSelected ? Colors.white : colors.textSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _statusPillButton(String label, int count, StatusMidia status) {
+  Widget _statusPillButton(String label, StatusMidia status) {
     final isSelected = statusFilter == status;
     return Expanded(
       child: InkWell(
-        onTap: () => onStatusFilterChange(isSelected ? null : status),
+        onTap: () => onStatusFilterChange(status),
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -205,7 +165,7 @@ class CineHeader extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
-            count > 0 ? '$label ($count)' : label,
+            label,
             textAlign: TextAlign.center,
             style: AppText.body(
               color: isSelected ? Colors.white : colors.textPrimary,

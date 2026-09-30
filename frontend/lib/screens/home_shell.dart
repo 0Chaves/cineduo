@@ -6,13 +6,14 @@ import '../models/usuario.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/account_view.dart';
+import '../widgets/activities_view.dart';
 import '../widgets/add_midia_modal.dart';
 import '../widgets/bottom_navigation.dart';
 import '../widgets/catalog_view.dart';
 import '../widgets/cine_header.dart';
 import '../widgets/filter_modal.dart';
-import '../widgets/midia_detail_modal.dart';
 import '../widgets/our_stories_view.dart';
+import 'midia_detail_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -36,7 +37,9 @@ class _HomeShellState extends State<HomeShell> {
     final colors = AppColors.of(app.themeMode);
     final usuarioAtual = app.usuarioAtual!;
 
-    final showHeader = app.activeTab != ActiveTab.perfil && app.activeTab != ActiveTab.historias;
+    final showHeader = app.activeTab != ActiveTab.perfil &&
+        app.activeTab != ActiveTab.historias &&
+        app.activeTab != ActiveTab.atividades;
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -52,15 +55,13 @@ class _HomeShellState extends State<HomeShell> {
                     searchController: _searchController,
                     searchQuery: app.searchQuery,
                     onSearchChange: (v) => context.read<AppState>().setSearchQuery(v),
-                    selectedLetter: app.selectedLetter,
-                    onSelectLetter: (l) => context.read<AppState>().setSelectedLetter(l),
                     statusFilter: app.statusFilter,
                     onStatusFilterChange: (s) => context.read<AppState>().setStatusFilter(s),
                     onOpenFilterModal: () => _openFilterModal(context, app, colors),
                     onOpenAddModal: () => _openAddModal(context, colors),
                     themeMode: app.themeMode,
                     onToggleTheme: () => context.read<AppState>().toggleTheme(),
-                    totalCounts: app.totalCounts,
+                    totalNoCatalogo: app.midias.length,
                   ),
                 if (app.isLoading) LinearProgressIndicator(color: colors.accent, backgroundColor: Colors.transparent, minHeight: 2),
                 Expanded(child: _buildBody(context, app, colors, usuarioAtual)),
@@ -84,6 +85,7 @@ class _HomeShellState extends State<HomeShell> {
         activeTab: app.activeTab,
         colors: colors,
         onTabChange: (t) => context.read<AppState>().setActiveTab(t),
+        atividadesNaoVistas: app.atividadesNaoVistas,
       ),
     );
   }
@@ -98,20 +100,22 @@ class _HomeShellState extends State<HomeShell> {
           onSelectMidia: (m) => _openMidiaDetail(context, colors, m),
           onOpenAddMidia: () => _openAddModal(context, colors),
         );
+      case ActiveTab.atividades:
+        return ActivitiesView(colors: colors, atividades: app.atividades);
       case ActiveTab.perfil:
         return AccountView(
           colors: colors,
           usuarioAtual: usuarioAtual,
           minhaLista: app.minhaLista!,
           onLogout: () => context.read<AppState>().logout(),
+          onSelectMidia: (m) => _openMidiaDetail(context, colors, m),
         );
       case ActiveTab.inicio:
         return CatalogView(
           colors: colors,
           filteredMidias: app.filteredMidias,
-          selectedLetter: app.selectedLetter,
+          statusFilter: app.statusFilter,
           searchQuery: app.searchQuery,
-          onClearLetter: () => context.read<AppState>().setSelectedLetter(null),
           onSelectMidia: (m) => _openMidiaDetail(context, colors, m),
           onOpenAddModal: () => _openAddModal(context, colors),
         );
@@ -123,9 +127,7 @@ class _HomeShellState extends State<HomeShell> {
       context: context,
       colors: colors,
       currentSort: app.sortBy,
-      currentStatus: app.statusFilter,
       onApplySort: (s) => context.read<AppState>().setSortBy(s),
-      onApplyStatus: (s) => context.read<AppState>().setStatusFilter(s),
     );
   }
 
@@ -137,18 +139,10 @@ class _HomeShellState extends State<HomeShell> {
       onBuscarExterno: ({required titulo, required tipo}) => app.buscarExterno(titulo: titulo, tipo: tipo),
       onAdicionarExterno: ({required origem, required idExterno, required tipo}) =>
           app.adicionarMidiaExterna(origem: origem, idExterno: idExterno, tipo: tipo),
-      onAdicionarManual: ({required tipo, required titulo, tituloOriginal, sinopse, capaUrl, ano}) => app.adicionarMidiaManual(
-        tipo: tipo,
-        titulo: titulo,
-        tituloOriginal: tituloOriginal,
-        sinopse: sinopse,
-        capaUrl: capaUrl,
-        ano: ano,
-      ),
     );
   }
 
   void _openMidiaDetail(BuildContext context, AppColors colors, Midia midia) {
-    showMidiaDetailModal(context: context, colors: colors, midiaId: midia.id);
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MidiaDetailScreen(colors: colors, midiaId: midia.id)));
   }
 }

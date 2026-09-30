@@ -9,6 +9,9 @@ build/
 pubspec.lock
 
 # Android
+# Regenerado pelo Flutter tool a cada build; ignorado porque só fica "modificado"
+# por causa de conversão de fim de linha (LF -> CRLF), sem mudança real de conteúdo.
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
 android/local.properties
 android/.gradle/
 android/.kotlin/

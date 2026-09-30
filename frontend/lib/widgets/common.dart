@@ -15,12 +15,17 @@ class NetworkPoster extends StatefulWidget {
   final BorderRadius? borderRadius;
   final AppColors colors;
 
+  /// Qual parte da imagem fica visível quando `fit` recorta (ex: pôster em
+  /// pé num espaço largo) - o padrão, centro, costuma mostrar só o miolo.
+  final Alignment alignment;
+
   const NetworkPoster({
     super.key,
     required this.url,
     required this.colors,
     this.fit = BoxFit.cover,
     this.borderRadius,
+    this.alignment = Alignment.center,
   });
 
   @override
@@ -48,6 +53,7 @@ class _NetworkPosterState extends State<NetworkPoster> {
     final image = Image.network(
       src,
       fit: widget.fit,
+      alignment: widget.alignment,
       errorBuilder: (context, error, stackTrace) {
         if (!_hasError) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -70,6 +76,57 @@ class _NetworkPosterState extends State<NetworkPoster> {
       return ClipRRect(borderRadius: widget.borderRadius!, child: image);
     }
     return image;
+  }
+}
+
+/// Avatar de um usuário: mostra a foto de perfil quando existe (`avatarUrl`),
+/// ou um círculo com a inicial do nome quando não há foto ou a URL falha ao
+/// carregar - usado em todo lugar que precisa representar uma pessoa (feed de
+/// atividades, membros da lista, comentários, etc).
+class UserAvatar extends StatelessWidget {
+  final String nome;
+  final String? avatarUrl;
+  final AppColors colors;
+  final double size;
+
+  /// Substitui a inicial como fallback quando não há foto (ex: o coração de
+  /// "Sua Dupla" antes de haver parceiro). Continua do tamanho de `size`.
+  final Widget? fallback;
+
+  const UserAvatar({super.key, required this.nome, this.avatarUrl, required this.colors, this.size = 40, this.fallback});
+
+  @override
+  Widget build(BuildContext context) {
+    final url = avatarUrl;
+    if (url == null || url.isEmpty) return _fallback();
+    return ClipOval(
+      child: Image.network(
+        url,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => _fallback(),
+      ),
+    );
+  }
+
+  Widget _fallback() {
+    if (fallback == null) return _inicial();
+    return SizedBox(width: size, height: size, child: fallback);
+  }
+
+  Widget _inicial() {
+    final inicial = nome.trim().isNotEmpty ? nome.trim()[0].toUpperCase() : '?';
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
+      child: Text(
+        inicial,
+        style: AppText.display(color: Colors.white, fontSize: size * 0.42, fontWeight: FontWeight.w800),
+      ),
+    );
   }
 }
 

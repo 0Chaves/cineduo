@@ -1,6 +1,7 @@
 package com.nossa_lista.service;
 
 import com.nossa_lista.dto.ResultadoBuscaCatalogoDTO;
+import com.nossa_lista.dto.TemporadaExternaDTO;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.TipoMidia;
 import com.nossa_lista.exception.RecursoNaoEncontradoException;
@@ -14,8 +15,7 @@ import java.util.List;
  * Orquestra os ProvedorCatalogo (ordem fixada pelos @Order de cada implementação:
  * TMDB -> OMDb -> AniList). Roda perfeitamente sem nenhuma chave configurada: TMDB/OMDb
  * ficam indisponíveis e são pulados, AniList (sem chave) cobre animes, e uma busca de
- * filme/série sem nenhuma chave configurada devolve lista vazia - o cliente então
- * oferece o cadastro manual.
+ * filme/série sem nenhuma chave configurada devolve lista vazia.
  */
 @Service
 @RequiredArgsConstructor
@@ -42,5 +42,19 @@ public class CatalogoService {
                 .findFirst()
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Provedor não suportado: " + origem))
                 .buscarPorId(idExterno, tipo);
+    }
+
+    /**
+     * Diferente de buscarPorId: nunca lança exceção. Lista vazia cobre tanto
+     * "nenhum provedor registrado para esta origem" (caso de MANUAL) quanto
+     * "provedor não tem dado de episódio disponível para este título".
+     */
+    public List<TemporadaExternaDTO> buscarTemporadas(OrigemMidia origem, String idExterno, TipoMidia tipo) {
+        return provedores.stream()
+                .filter(provedor -> provedor.getOrigem() == origem)
+                .findFirst()
+                .filter(ProvedorCatalogo::isDisponivel)
+                .map(provedor -> provedor.buscarTemporadas(idExterno, tipo))
+                .orElse(List.of());
     }
 }

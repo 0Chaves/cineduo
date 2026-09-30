@@ -2,15 +2,36 @@ package com.nossa_lista.repository;
 
 import com.nossa_lista.domain.Midia;
 import com.nossa_lista.enums.OrigemMidia;
-import com.nossa_lista.enums.StatusMidia;
+import com.nossa_lista.enums.TipoMidia;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface MidiaRepository extends JpaRepository<Midia, Long> {
-    List<Midia> findByListaIdOrderByCriadoEmDesc(Long listaId);
+    /**
+     * Chave natural de deduplicação: origem+idExterno sozinhos não bastam -
+     * alguns provedores (TMDB) usam espaços de id numéricos independentes
+     * para filme e série que podem colidir em valor, então tipo entra na
+     * chave. Usado tanto por MidiaService.adicionarExterno (achar/reusar a
+     * mídia já persistida) quanto pelo agrupamento de deduplicação.
+     */
+    Optional<Midia> findByOrigemAndIdExternoAndTipo(OrigemMidia origem, String idExterno, TipoMidia tipo);
 
-    List<Midia> findByListaIdAndStatusOrderByCriadoEmDesc(Long listaId, StatusMidia status);
+    /** Usado pelo backfill de episódios: mídias que deveriam ter tracking de episódio mas ainda não foram sincronizadas nenhuma vez. */
+    @Query("select m from Midia m where m.tipo <> :filme and m.origem <> :manual " +
+           "and not exists (select 1 from Temporada t where t.midia = m)")
+    List<Midia> findSeriesEAnimesNaoManuaisSemTemporadas(@Param("filme") TipoMidia filme, @Param("manual") OrigemMidia manual);
 
-    boolean existsByListaIdAndOrigemAndIdExterno(Long listaId, OrigemMidia origem, String idExterno);
+    /**
+     * Mídias importadas (não MANUAL, logo com idExterno) que ainda não têm
+     * duracaoMinutos - usado pelo backfill que preenche esse campo nas mídias
+     * adicionadas antes dele existir.
+     */
+    List<Midia> findByDuracaoMinutosIsNullAndOrigemNotAndIdExternoIsNotNull(OrigemMidia origem);
+
+    /** Usado pelo refresh administrativo de conteúdo: toda mídia importada (não MANUAL). */
+    List<Midia> findByIdExternoIsNotNull();
 }
