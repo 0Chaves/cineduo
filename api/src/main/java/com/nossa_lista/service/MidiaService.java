@@ -7,12 +7,15 @@ import com.nossa_lista.domain.Nota;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.BackfillDuracaoItemDTO;
 import com.nossa_lista.dto.BackfillDuracaoResponseDTO;
+import com.nossa_lista.dto.BackfillTipoAnimeResponseDTO;
 import com.nossa_lista.dto.MidiaEscolhaRequestDTO;
 import com.nossa_lista.dto.ResultadoBuscaCatalogoDTO;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.StatusMidia;
+import com.nossa_lista.enums.TipoMidia;
 import com.nossa_lista.exception.RecursoNaoEncontradoException;
 import com.nossa_lista.exception.RegraDeNegocioException;
+import com.nossa_lista.provider.TmdbProvedorCatalogo;
 import com.nossa_lista.repository.EpisodioAssistidoRepository;
 import com.nossa_lista.repository.MidiaListaRepository;
 import com.nossa_lista.repository.MidiaRepository;
@@ -36,6 +39,7 @@ public class MidiaService {
     private final EpisodioAssistidoRepository episodioAssistidoRepository;
     private final ListaService listaService;
     private final CatalogoService catalogoService;
+    private final TmdbProvedorCatalogo tmdbProvedorCatalogo;
     private final ListaEventBroker listaEventBroker;
     private final AtividadeService atividadeService;
 
@@ -232,6 +236,48 @@ public class MidiaService {
     public void aplicarDuracaoBackfill(Long midiaId, int duracaoMinutos) {
         midiaRepository.findById(midiaId).ifPresent(midia -> {
             midia.setDuracaoMinutos(duracaoMinutos);
+            midiaRepository.save(midia);
+        });
+    }
+
+    /**
+     * Reclassifica SERIE -> ANIME nas mídias do TMDB que já existiam antes de
+     * TmdbProvedorCatalogo.inferirTipo detectar anime na busca - sem este
+     * backfill ficariam SERIE pra sempre, já que a detecção só roda numa
+     * busca nova, não no refresh regular (MidiaAtualizacaoService não compara
+     * tipo). Só altera tipo; temporadas/episódios/EpisodioAssistido/notas/
+     * comentários/favoritos já existentes são preservados - nenhum deles
+     * depende de tipo além de Midia.suportaEpisodios(), que já trata SERIE e
+     * ANIME da mesma forma.
+     *
+     * Uma colisão de UNIQUE(origem, idExterno, tipo) é teoricamente possível
+     * (o mesmo título já cadastrado como SERIE, de antes desta detecção
+     * existir, e como ANIME, criado por outra lista depois) - cai no catch
+     * comum e aparece em comErro, sem derrubar o restante do lote.
+     */
+    public BackfillTipoAnimeResponseDTO backfillTipoAnime() {
+        List<Midia> candidatas = midiaRepository.findByOrigemAndTipoAndIdExternoIsNotNull(OrigemMidia.TMDB, TipoMidia.SERIE);
+        int reclassificadas = 0;
+        List<BackfillDuracaoItemDTO> comErro = new ArrayList<>();
+
+        for (Midia midia : candidatas) {
+            try {
+                if (tmdbProvedorCatalogo.isAnimeSerie(midia.getIdExterno())) {
+                    aplicarReclassificacaoAnime(midia.getId());
+                    reclassificadas++;
+                }
+            } catch (Exception e) {
+                comErro.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), e.getMessage()));
+            }
+        }
+        return new BackfillTipoAnimeResponseDTO(candidatas.size(), reclassificadas, comErro);
+    }
+
+    /** Mesmo cuidado de aplicarDuracaoBackfill: save() explícito pelo mesmo motivo de self-invocation. */
+    @Transactional
+    public void aplicarReclassificacaoAnime(Long midiaId) {
+        midiaRepository.findById(midiaId).ifPresent(midia -> {
+            midia.setTipo(TipoMidia.ANIME);
             midiaRepository.save(midia);
         });
     }

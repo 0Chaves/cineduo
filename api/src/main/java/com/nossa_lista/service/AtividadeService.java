@@ -4,9 +4,11 @@ import com.nossa_lista.domain.Atividade;
 import com.nossa_lista.domain.Lista;
 import com.nossa_lista.domain.Midia;
 import com.nossa_lista.domain.Usuario;
+import com.nossa_lista.dto.BackfillAtividadeMidiaIdResponseDTO;
 import com.nossa_lista.enums.StatusMidia;
 import com.nossa_lista.enums.TipoAtividade;
 import com.nossa_lista.repository.AtividadeRepository;
+import com.nossa_lista.repository.MidiaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +25,7 @@ import java.util.List;
 public class AtividadeService {
 
     private final AtividadeRepository atividadeRepository;
+    private final MidiaRepository midiaRepository;
     private final ListaService listaService;
     private final ListaEventBroker listaEventBroker;
 
@@ -69,5 +72,35 @@ public class AtividadeService {
                 .build();
         atividadeRepository.save(atividade);
         listaEventBroker.atividadeCriada(lista.getId());
+    }
+
+    /**
+     * Recupera midiaId em atividades criadas antes dessa coluna existir (ver
+     * migration V15) - essas ficam sem link pra página da mídia até rodar
+     * isto. Só tenta casar por (lista, midiaTitulo) porque é tudo que o
+     * snapshot antigo guardou; sem correspondência (mídia já removida da
+     * lista desde então) ou com mais de uma mídia de mesmo título na mesma
+     * lista (ambíguo) o midiaId fica nulo mesmo - não arrisca linkar errado.
+     */
+    @Transactional
+    public BackfillAtividadeMidiaIdResponseDTO backfillMidiaId() {
+        List<Atividade> candidatas = atividadeRepository.findSemMidiaIdExcetoRemovida(TipoAtividade.MIDIA_REMOVIDA);
+        int atualizadas = 0;
+        int semCorrespondencia = 0;
+        int ambiguas = 0;
+
+        for (Atividade atividade : candidatas) {
+            List<Midia> encontradas = midiaRepository.findByListaIdAndTitulo(atividade.getLista().getId(), atividade.getMidiaTitulo());
+            if (encontradas.size() == 1) {
+                atividade.setMidiaId(encontradas.get(0).getId());
+                atividadeRepository.save(atividade);
+                atualizadas++;
+            } else if (encontradas.isEmpty()) {
+                semCorrespondencia++;
+            } else {
+                ambiguas++;
+            }
+        }
+        return new BackfillAtividadeMidiaIdResponseDTO(candidatas.size(), atualizadas, semCorrespondencia, ambiguas);
     }
 }

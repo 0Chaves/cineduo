@@ -34,4 +34,17 @@ public interface MidiaRepository extends JpaRepository<Midia, Long> {
 
     /** Usado pelo refresh administrativo de conteúdo: toda mídia importada (não MANUAL). */
     List<Midia> findByIdExternoIsNotNull();
+
+    /** Candidatas ao backfill de reclassificação anime - ver MidiaService.backfillTipoAnime. */
+    List<Midia> findByOrigemAndTipoAndIdExternoIsNotNull(OrigemMidia origem, TipoMidia tipo);
+
+    /**
+     * Usado pelo backfill de Atividade.midiaId: acha a(s) mídia(s) com esse
+     * título associadas à lista, pra tentar recuperar o id de atividades
+     * antigas (de antes dessa coluna existir - ver migration V15) que só
+     * guardam o título como snapshot. Mais de um resultado = título ambíguo
+     * nessa lista - o backfill não arrisca escolher errado.
+     */
+    @Query("select m from Midia m join MidiaLista ml on ml.midia = m where ml.lista.id = :listaId and m.titulo = :titulo")
+    List<Midia> findByListaIdAndTitulo(@Param("listaId") Long listaId, @Param("titulo") String titulo);
 }
