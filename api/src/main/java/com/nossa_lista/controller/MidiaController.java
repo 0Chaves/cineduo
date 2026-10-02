@@ -5,7 +5,6 @@ import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.*;
 import com.nossa_lista.enums.StatusMidia;
-import com.nossa_lista.enums.TipoMidia;
 import com.nossa_lista.service.CatalogoService;
 import com.nossa_lista.service.ComentarioService;
 import com.nossa_lista.service.EpisodioService;
@@ -38,8 +37,8 @@ public class MidiaController {
     private final EpisodioService episodioService;
 
     @GetMapping("/buscar-externo")
-    public List<ResultadoBuscaCatalogoDTO> buscarExterno(@RequestParam String titulo, @RequestParam TipoMidia tipo) {
-        return catalogoService.buscar(titulo, tipo);
+    public List<ResultadoBuscaCatalogoDTO> buscarExterno(@RequestParam String titulo) {
+        return catalogoService.buscar(titulo);
     }
 
     @PostMapping("/externo")

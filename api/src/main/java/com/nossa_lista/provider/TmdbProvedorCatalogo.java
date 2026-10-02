@@ -23,9 +23,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Fonte primária de busca (filmes/séries). Cobre também animes "ocidentalizados"
- * que estejam catalogados como filme/série no TMDB, mas metadados específicos de
- * anime (estúdio, nº episódios) ficam a cargo do AnilistProvedorCatalogo.
+ * Único provedor de catálogo ativo hoje (ver TvdbProvedorCatalogo para o
+ * próximo a entrar). Cobre filme e série, incluindo anime - o TMDB cataloga
+ * anime como filme ou série normalmente, só sem metadados especializados
+ * (estúdio, classificação por temporada de exibição, etc).
  */
 @Slf4j
 @Component
@@ -54,12 +55,7 @@ public class TmdbProvedorCatalogo implements ProvedorCatalogo {
     }
 
     @Override
-    public boolean suporta(TipoMidia tipo) {
-        return tipo == TipoMidia.FILME || tipo == TipoMidia.SERIE;
-    }
-
-    @Override
-    public List<ResultadoBuscaCatalogoDTO> buscar(String titulo, TipoMidia tipo) {
+    public List<ResultadoBuscaCatalogoDTO> buscar(String titulo) {
         try {
             TmdbBuscaResponse resposta = restClient.get()
                     .uri(uri -> uri.path("/search/multi")

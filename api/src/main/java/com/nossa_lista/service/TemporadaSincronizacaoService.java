@@ -119,7 +119,7 @@ public class TemporadaSincronizacaoService {
         return mudou;
     }
 
-    /** Fallback de duração: quando o provedor não manda (AniList/OMDb sempre, TMDB às vezes), usa a duração média já salva na mídia. */
+    /** Fallback de duração: quando o provedor não manda (TMDB às vezes), usa a duração média já salva na mídia. */
     private Episodio paraEpisodio(Temporada temporada, EpisodioExternoDTO e, Midia midia) {
         return Episodio.builder()
                 .temporada(temporada)

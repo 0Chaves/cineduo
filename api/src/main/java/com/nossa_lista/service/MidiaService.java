@@ -172,7 +172,7 @@ public class MidiaService {
     }
 
     /**
-     * Preenche duracaoMinutos das mídias importadas (TMDB/OMDb/AniList) que
+     * Preenche duracaoMinutos das mídias importadas (TMDB) que
      * ficaram sem esse dado por terem sido adicionadas antes do campo existir.
      * Uso único, disparado manualmente por um admin (ver AdminController) -
      * opera sobre o catálogo compartilhado inteiro, sem relação com nenhuma

@@ -140,7 +140,7 @@ class _HomeShellState extends State<HomeShell> {
     showAddMidiaModal(
       context: context,
       colors: colors,
-      onBuscarExterno: ({required titulo, required tipo}) => app.buscarExterno(titulo: titulo, tipo: tipo),
+      onBuscarExterno: ({required titulo}) => app.buscarExterno(titulo: titulo),
       onAdicionarExterno: ({required origem, required idExterno, required tipo}) =>
           app.adicionarMidiaExterna(origem: origem, idExterno: idExterno, tipo: tipo),
     );

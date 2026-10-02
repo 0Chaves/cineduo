@@ -382,8 +382,8 @@ class AppState extends ChangeNotifier {
     if (resultado != null) _midias = resultado;
   }
 
-  Future<List<ResultadoBuscaCatalogo>?> buscarExterno({required String titulo, required TipoMidia tipo}) {
-    return _executar(() => _midiaService.buscarExterno(titulo: titulo, tipo: tipo));
+  Future<List<ResultadoBuscaCatalogo>?> buscarExterno({required String titulo}) {
+    return _executar(() => _midiaService.buscarExterno(titulo: titulo));
   }
 
   Future<bool> adicionarMidiaExterna({required OrigemMidia origem, required String idExterno, required TipoMidia tipo}) async {

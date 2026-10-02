@@ -7,7 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import 'common.dart';
 
-typedef BuscarExternoFn = Future<List<ResultadoBuscaCatalogo>?> Function({required String titulo, required TipoMidia tipo});
+typedef BuscarExternoFn = Future<List<ResultadoBuscaCatalogo>?> Function({required String titulo});
 typedef AdicionarExternoFn = Future<bool> Function({required OrigemMidia origem, required String idExterno, required TipoMidia tipo});
 
 Future<void> showAddMidiaModal({
@@ -44,7 +44,6 @@ class _AddMidiaModalContent extends StatefulWidget {
 }
 
 class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
-  TipoMidia _tipoBusca = TipoMidia.filme;
   final _tituloBuscaController = TextEditingController();
   List<ResultadoBuscaCatalogo>? _resultados;
   bool _buscando = false;
@@ -63,7 +62,7 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
       _buscando = true;
       _resultados = null;
     });
-    final resultados = await widget.onBuscarExterno(titulo: titulo, tipo: _tipoBusca);
+    final resultados = await widget.onBuscarExterno(titulo: titulo);
     if (!mounted) return;
     setState(() {
       _buscando = false;
@@ -161,28 +160,6 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
     );
   }
 
-  Widget _tipoChip(String label, TipoMidia tipo, TipoMidia selecionado, ValueChanged<TipoMidia> onSelect) {
-    final colors = widget.colors;
-    final isSelected = tipo == selecionado;
-    return Expanded(
-      child: InkWell(
-        onTap: () => onSelect(tipo),
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected ? colors.accent : colors.background,
-            border: Border.all(color: isSelected ? colors.accent : colors.borderStrong),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(label,
-              style: AppText.body(color: isSelected ? Colors.white : colors.textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-        ),
-      ),
-    );
-  }
-
   Widget _buildBusca(ScrollController scrollController) {
     final colors = widget.colors;
     final midiasNaLista = context.watch<AppState>().midias;
@@ -190,17 +167,6 @@ class _AddMidiaModalContentState extends State<_AddMidiaModalContent> {
       controller: scrollController,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       children: [
-        Row(
-          children: [
-            // "Filme" e "Série" buscam exatamente a mesma fonte (TMDB/OMDb) e
-            // devolvem os dois tipos já misturados e identificados - por isso
-            // uma aba só; "Anime" é uma fonte de verdade diferente (AniList).
-            _tipoChip('Filme/Série', TipoMidia.filme, _tipoBusca, (t) => setState(() => _tipoBusca = t)),
-            const SizedBox(width: 8),
-            _tipoChip('Anime', TipoMidia.anime, _tipoBusca, (t) => setState(() => _tipoBusca = t)),
-          ],
-        ),
-        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(

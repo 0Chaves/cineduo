@@ -4,7 +4,7 @@ import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.TipoMidia;
 
 /**
- * Formato normalizado para o qual todo ProvedorCatalogo (TMDB/OMDb/AniList) mapeia
+ * Formato normalizado para o qual todo ProvedorCatalogo (hoje só TMDB) mapeia
  * sua resposta específica, tanto na busca quanto na busca por id.
  */
 public record ResultadoBuscaCatalogoDTO(

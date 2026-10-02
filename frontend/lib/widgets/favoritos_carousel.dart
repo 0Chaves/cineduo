@@ -54,8 +54,8 @@ class FavoritosCarousel extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.only(right: 20),
               children: [
-                _buildAdicionarCard(),
                 ...midias.map(_buildFavoritoCard),
+                _buildAdicionarCard(),
               ],
             ),
           ),

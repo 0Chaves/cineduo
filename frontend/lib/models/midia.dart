@@ -46,7 +46,7 @@ String statusMidiaLabel(StatusMidia status) {
   }
 }
 
-enum OrigemMidia { manual, tmdb, omdb, anilist }
+enum OrigemMidia { manual, tmdb }
 
 String origemMidiaToApi(OrigemMidia origem) => origem.name.toUpperCase();
 

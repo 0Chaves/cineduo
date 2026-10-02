@@ -13,9 +13,9 @@ import java.util.List;
 
 /**
  * Orquestra os ProvedorCatalogo (ordem fixada pelos @Order de cada implementação:
- * TMDB -> OMDb -> AniList). Roda perfeitamente sem nenhuma chave configurada: TMDB/OMDb
- * ficam indisponíveis e são pulados, AniList (sem chave) cobre animes, e uma busca de
- * filme/série sem nenhuma chave configurada devolve lista vazia.
+ * hoje só TMDB; TVDB entra como segunda opção no futuro, ver TvdbProvedorCatalogo).
+ * Roda perfeitamente sem nenhuma chave configurada - o provedor fica indisponível
+ * e é pulado, e a busca devolve lista vazia.
  */
 @Service
 @RequiredArgsConstructor
@@ -23,12 +23,12 @@ public class CatalogoService {
 
     private final List<ProvedorCatalogo> provedores;
 
-    public List<ResultadoBuscaCatalogoDTO> buscar(String titulo, TipoMidia tipo) {
+    public List<ResultadoBuscaCatalogoDTO> buscar(String titulo) {
         for (ProvedorCatalogo provedor : provedores) {
-            if (!provedor.suporta(tipo) || !provedor.isDisponivel()) {
+            if (!provedor.isDisponivel()) {
                 continue;
             }
-            List<ResultadoBuscaCatalogoDTO> resultados = provedor.buscar(titulo, tipo);
+            List<ResultadoBuscaCatalogoDTO> resultados = provedor.buscar(titulo);
             if (!resultados.isEmpty()) {
                 return resultados;
             }
