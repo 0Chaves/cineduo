@@ -11,6 +11,7 @@ public record AtividadeResponseDTO(
         TipoAtividade tipo,
         UsuarioResponseDTO usuario,
         String midiaTitulo,
+        Long midiaId,
         String comentarioTexto,
         StatusMidia statusNovo,
         LocalDateTime criadoEm
@@ -21,6 +22,7 @@ public record AtividadeResponseDTO(
                 atividade.getTipo(),
                 UsuarioResponseDTO.from(atividade.getUsuario()),
                 atividade.getMidiaTitulo(),
+                atividade.getMidiaId(),
                 atividade.getComentarioTexto(),
                 atividade.getStatusNovo(),
                 atividade.getCriadoEm()

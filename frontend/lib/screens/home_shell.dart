@@ -101,7 +101,11 @@ class _HomeShellState extends State<HomeShell> {
           onOpenAddMidia: () => _openAddModal(context, colors),
         );
       case ActiveTab.atividades:
-        return ActivitiesView(colors: colors, atividades: app.atividades);
+        return ActivitiesView(
+          colors: colors,
+          atividades: app.atividades,
+          onSelectMidia: (id) => _openMidiaDetailById(context, colors, id),
+        );
       case ActiveTab.perfil:
         return AccountView(
           colors: colors,
@@ -142,7 +146,10 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
-  void _openMidiaDetail(BuildContext context, AppColors colors, Midia midia) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MidiaDetailScreen(colors: colors, midiaId: midia.id)));
+  void _openMidiaDetail(BuildContext context, AppColors colors, Midia midia) =>
+      _openMidiaDetailById(context, colors, midia.id);
+
+  void _openMidiaDetailById(BuildContext context, AppColors colors, int midiaId) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MidiaDetailScreen(colors: colors, midiaId: midiaId)));
   }
 }

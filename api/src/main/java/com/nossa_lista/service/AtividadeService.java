@@ -37,30 +37,33 @@ public class AtividadeService {
 
     @Transactional
     public void midiaAdicionada(Lista lista, Midia midia, Usuario usuarioAtual) {
-        salvar(lista, usuarioAtual, TipoAtividade.MIDIA_ADICIONADA, midia.getTitulo(), null, null);
+        salvar(lista, usuarioAtual, TipoAtividade.MIDIA_ADICIONADA, midia.getTitulo(), midia.getId(), null, null);
     }
 
     @Transactional
     public void statusAlterado(Lista lista, Midia midia, StatusMidia novoStatus, Usuario usuarioAtual) {
-        salvar(lista, usuarioAtual, TipoAtividade.MIDIA_STATUS_ALTERADA, midia.getTitulo(), null, novoStatus);
+        salvar(lista, usuarioAtual, TipoAtividade.MIDIA_STATUS_ALTERADA, midia.getTitulo(), midia.getId(), null, novoStatus);
     }
 
     @Transactional
     public void midiaRemovida(Lista lista, Midia midia, Usuario usuarioAtual) {
-        salvar(lista, usuarioAtual, TipoAtividade.MIDIA_REMOVIDA, midia.getTitulo(), null, null);
+        // midiaId fica nulo de propósito - a mídia não existe mais pra abrir.
+        salvar(lista, usuarioAtual, TipoAtividade.MIDIA_REMOVIDA, midia.getTitulo(), null, null, null);
     }
 
     @Transactional
     public void comentarioAdicionado(Lista lista, Midia midia, String texto, Usuario usuarioAtual) {
-        salvar(lista, usuarioAtual, TipoAtividade.COMENTARIO_ADICIONADO, midia.getTitulo(), texto, null);
+        salvar(lista, usuarioAtual, TipoAtividade.COMENTARIO_ADICIONADO, midia.getTitulo(), midia.getId(), texto, null);
     }
 
-    private void salvar(Lista lista, Usuario usuario, TipoAtividade tipo, String midiaTitulo, String comentarioTexto, StatusMidia statusNovo) {
+    private void salvar(
+            Lista lista, Usuario usuario, TipoAtividade tipo, String midiaTitulo, Long midiaId, String comentarioTexto, StatusMidia statusNovo) {
         Atividade atividade = Atividade.builder()
                 .lista(lista)
                 .usuario(usuario)
                 .tipo(tipo)
                 .midiaTitulo(midiaTitulo)
+                .midiaId(midiaId)
                 .comentarioTexto(comentarioTexto)
                 .statusNovo(statusNovo)
                 .build();
