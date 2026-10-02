@@ -114,13 +114,15 @@ public class EpisodioService {
     }
 
     @Transactional
-    public MidiaLista marcarTodos(Long midiaId, Usuario usuarioAtual) {
+    public MidiaLista marcarTodos(Long midiaId, boolean incluirEspeciais, Usuario usuarioAtual) {
         Lista lista = listaService.buscarMinhaLista(usuarioAtual);
         midiaListaRepository.findByMidiaIdAndListaIdParaAtualizacao(midiaId, lista.getId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
 
         MidiaLista item = midiaService.buscarComPermissao(midiaId, usuarioAtual);
-        List<Episodio> episodios = episodioRepository.findByMidiaId(midiaId);
+        List<Episodio> episodios = incluirEspeciais
+                ? episodioRepository.findByMidiaId(midiaId)
+                : episodioRepository.findByMidiaIdSemEspeciais(midiaId);
         if (episodios.isEmpty()) {
             throw new RegraDeNegocioException("Esta mídia não tem episódios para marcar.");
         }
@@ -153,6 +155,9 @@ public class EpisodioService {
     /**
      * Fonte de verdade: status deriva de quantos episódios a LISTA (não a
      * mídia - ela é compartilhada) marcou vs o total de episódios da mídia.
+     * Especiais (temporada.numero == 0 - ver Temporada) ficam de fora dessa
+     * conta: continuam marcáveis individualmente, mas não são pré-requisito
+     * pra ASSISTIDO - só as temporadas regulares são.
      * assistidos==total -> ASSISTIDO. assistidos>0 && status atual !=
      * ASSISTINDO -> ASSISTINDO (cobre tanto "1º episódio marcado, vindo de
      * FILA/DESISTIDO" quanto "desmarcar um episódio de série ASSISTIDO, que
@@ -160,11 +165,15 @@ public class EpisodioService {
      * deliberado, não uma omissão.
      */
     private void aplicarStatusDerivado(MidiaLista item, Usuario usuarioAtual) {
-        int total = episodioRepository.findByMidiaId(item.getMidia().getId()).size();
+        List<Episodio> episodiosRegulares = episodioRepository.findByMidiaIdSemEspeciais(item.getMidia().getId());
+        int total = episodiosRegulares.size();
         if (total == 0) {
             return;
         }
-        long assistidos = idsAssistidos(item.getLista().getId(), item.getMidia().getId()).size();
+        Set<Long> idsRegulares = episodiosRegulares.stream().map(Episodio::getId).collect(Collectors.toSet());
+        long assistidos = idsAssistidos(item.getLista().getId(), item.getMidia().getId()).stream()
+                .filter(idsRegulares::contains)
+                .count();
         StatusMidia statusAtual = item.getStatus();
         StatusMidia novoStatus = statusAtual;
 

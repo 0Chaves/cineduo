@@ -115,8 +115,10 @@ public class MidiaController {
     }
 
     @PostMapping("/{id}/episodios/marcar-todos")
-    public EpisodioMarcarTodosResponseDTO marcarTodosEpisodios(@PathVariable Long id, @AuthenticationPrincipal Usuario usuarioAtual) {
-        MidiaLista item = episodioService.marcarTodos(id, usuarioAtual);
+    public EpisodioMarcarTodosResponseDTO marcarTodosEpisodios(@PathVariable Long id,
+                                                                 @RequestParam(defaultValue = "true") boolean incluirEspeciais,
+                                                                 @AuthenticationPrincipal Usuario usuarioAtual) {
+        MidiaLista item = episodioService.marcarTodos(id, incluirEspeciais, usuarioAtual);
         var resultado = episodioService.listar(id, usuarioAtual);
         var temporadas = resultado.temporadas().stream().map(t -> TemporadaResponseDTO.from(t, resultado.assistidos())).toList();
         return new EpisodioMarcarTodosResponseDTO(paraDTO(item), temporadas);

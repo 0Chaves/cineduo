@@ -437,8 +437,8 @@ class AppState extends ChangeNotifier {
     return resultado.episodio;
   }
 
-  Future<List<Temporada>?> marcarTodosEpisodios(int midiaId) async {
-    final resultado = await _executar(() => _temporadaService.marcarTodos(midiaId));
+  Future<List<Temporada>?> marcarTodosEpisodios(int midiaId, {required bool incluirEspeciais}) async {
+    final resultado = await _executar(() => _temporadaService.marcarTodos(midiaId, incluirEspeciais: incluirEspeciais));
     if (resultado == null) return null;
     _midias = _midias.map((m) => m.id == midiaId ? resultado.midia : m).toList();
     notifyListeners();

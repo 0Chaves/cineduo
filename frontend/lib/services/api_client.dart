@@ -69,11 +69,11 @@ class ApiClient {
     return _comRenovacao(auth, () async => http.get(_uri(path, query), headers: await _headers(auth: auth)));
   }
 
-  Future<dynamic> post(String path, {Object? body, bool auth = true}) {
+  Future<dynamic> post(String path, {Object? body, Map<String, String>? query, bool auth = true}) {
     return _comRenovacao(
       auth,
       () async => http.post(
-        _uri(path),
+        _uri(path, query),
         headers: await _headers(auth: auth),
         body: body != null ? jsonEncode(body) : null,
       ),

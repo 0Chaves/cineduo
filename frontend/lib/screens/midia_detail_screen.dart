@@ -212,31 +212,98 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
     );
   }
 
-  /// Série/anime com tracking de episódio: marcar "Assistido" pede confirmação
-  /// com a contagem, já que marca todos os episódios de uma vez. Filme, mídia
-  /// manual, ou série já assistida (reeditar a data) seguem o fluxo antigo.
+  /// Série/anime com tracking de episódio: marcar "Assistido" pergunta se os
+  /// especiais contam antes de marcar tudo (ver _abrirMarcarTodos) - mesmo
+  /// fluxo do botão "Marcar como assistido" abaixo das temporadas. Filme,
+  /// mídia manual, ou série já assistida (reeditar a data) seguem o fluxo antigo.
   Future<void> _clicarAssistido(Midia midia) async {
     if (midia.suportaEpisodios && midia.status != StatusMidia.assistido) {
-      final temporadas = _temporadas ?? await context.read<AppState>().listarTemporadas(widget.midiaId) ?? [];
-      final total = temporadas.fold<int>(0, (soma, t) => soma + t.episodios.length);
-      if (total > 0) {
-        final confirmar = await _confirmarMarcarTodos(total);
-        if (confirmar != true || !mounted) return;
-        final atualizadas = await context.read<AppState>().marcarTodosEpisodios(midia.id);
-        if (atualizadas != null && mounted) setState(() => _temporadas = atualizadas);
-        return;
-      }
+      await _abrirMarcarTodos(midia);
+      return;
     }
     await _marcarComoAssistido(midia);
   }
 
-  Future<bool?> _confirmarMarcarTodos(int total) {
+  /// Pergunta se os episódios especiais contam e marca os episódios
+  /// correspondentes como assistidos - compartilhado pelo toque na tag
+  /// "Assistido" e pelo botão "Marcar como assistido" abaixo das temporadas.
+  Future<void> _abrirMarcarTodos(Midia midia) async {
+    final temporadas = _temporadas ?? await context.read<AppState>().listarTemporadas(widget.midiaId) ?? [];
+    final total = temporadas.fold<int>(0, (soma, t) => soma + t.episodios.length);
+    if (total == 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Esta mídia não tem episódios para marcar.')));
+      }
+      return;
+    }
+    if (!mounted) return;
+    final incluirEspeciais = await _escolherEscopoMarcarTodos();
+    if (incluirEspeciais == null || !mounted) return;
+
+    final app = context.read<AppState>();
+    final atualizadas = await app.marcarTodosEpisodios(midia.id, incluirEspeciais: incluirEspeciais);
+    if (!mounted) return;
+    if (atualizadas == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(app.erro ?? 'Não foi possível concluir a ação.')));
+      return;
+    }
+    setState(() => _temporadas = atualizadas);
+  }
+
+  /// null = cancelado, false = só temporadas regulares, true = inclui especiais.
+  Future<bool?> _escolherEscopoMarcarTodos() {
     return showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: widget.colors.surface,
-        title: Text('Marcar como assistido?', style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
-        content: Text('Isso vai marcar os $total episódios como assistidos, continuar?',
+        title: Text('Marcar como assistido', style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
+        content: Text('Os episódios especiais também entram?',
+            style: AppText.body(color: widget.colors.textSecondary, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text('Cancelar', style: AppText.body(color: widget.colors.textMuted, fontSize: 13)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('Apenas temporadas principais',
+                style: AppText.body(color: widget.colors.textSecondary, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('Tudo (incluindo especiais)',
+                style: AppText.body(color: widget.colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Série/anime com progresso de episódio: voltar pra Fila reseta esse
+  /// progresso no servidor (ver MidiaService.atualizarStatus) - confirma
+  /// antes, já que apaga o que já tinha sido marcado.
+  Future<void> _clicarFila(Midia midia) async {
+    if (midia.suportaEpisodios) {
+      final temporadas = _temporadas ?? await context.read<AppState>().listarTemporadas(widget.midiaId) ?? [];
+      final assistidos = temporadas.fold<int>(0, (soma, t) => soma + t.totalAssistidos);
+      if (assistidos > 0) {
+        if (!mounted) return;
+        final confirmar = await _confirmarMoverParaFila(assistidos);
+        if (confirmar != true || !mounted) return;
+      }
+    }
+    await _executarComFeedback(() => context.read<AppState>().atualizarStatusMidia(midia.id, StatusMidia.fila));
+  }
+
+  Future<bool?> _confirmarMoverParaFila(int assistidos) {
+    final plural = assistidos == 1 ? '' : 's';
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: widget.colors.surface,
+        title: Text('Mover para Fila?', style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
+        content: Text('Deseja mover para Fila e remover $assistidos episódio$plural visto$plural?',
             style: AppText.body(color: widget.colors.textSecondary, fontSize: 13)),
         actions: [
           TextButton(
@@ -245,12 +312,23 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text('Marcar tudo',
+            child: Text('Mover para Fila',
                 style: AppText.body(color: widget.colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
     );
+  }
+
+  void _aoTocarStatus(Midia midia, StatusMidia status) {
+    switch (status) {
+      case StatusMidia.assistido:
+        _clicarAssistido(midia);
+      case StatusMidia.fila:
+        _clicarFila(midia);
+      default:
+        _executarComFeedback(() => context.read<AppState>().atualizarStatusMidia(midia.id, status));
+    }
   }
 
   Future<void> _executarComFeedback(Future<bool> Function() acao) async {
@@ -307,6 +385,13 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
                       temporadas: _temporadas ?? const [],
                       onToggleEpisodio: _alternarEpisodio,
                       onTentarNovamente: _carregarTemporadas,
+                    ),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => _abrirMarcarTodos(midia),
+                        child: Text('Marcar como assistido',
+                            style: AppText.body(color: colors.accent, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      ),
                     ),
                   ],
                   const Divider(height: 24),
@@ -430,11 +515,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
                 // gastaria requisição. "Assistido" é exceção porque é por ele
                 // que se reedita a data assistida (ou, numa série, se dispara
                 // a confirmação de marcar todos os episódios).
-                onTap: isSelected && status != StatusMidia.assistido
-                    ? null
-                    : () => status == StatusMidia.assistido
-                        ? _clicarAssistido(midia)
-                        : _executarComFeedback(() => context.read<AppState>().atualizarStatusMidia(midia.id, status)),
+                onTap: isSelected && status != StatusMidia.assistido ? null : () => _aoTocarStatus(midia, status),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 9),

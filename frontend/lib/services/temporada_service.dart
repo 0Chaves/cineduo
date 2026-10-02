@@ -32,8 +32,11 @@ class TemporadaService {
     );
   }
 
-  Future<ResultadoMarcarTodos> marcarTodos(int midiaId) async {
-    final json = await _api.post('/midias/$midiaId/episodios/marcar-todos');
+  Future<ResultadoMarcarTodos> marcarTodos(int midiaId, {required bool incluirEspeciais}) async {
+    final json = await _api.post(
+      '/midias/$midiaId/episodios/marcar-todos',
+      query: {'incluirEspeciais': incluirEspeciais.toString()},
+    );
     final map = json as Map<String, dynamic>;
     return ResultadoMarcarTodos(
       midia: Midia.fromJson(map['midia'] as Map<String, dynamic>),

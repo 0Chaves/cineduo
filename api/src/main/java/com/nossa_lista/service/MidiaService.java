@@ -13,6 +13,7 @@ import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.StatusMidia;
 import com.nossa_lista.exception.RecursoNaoEncontradoException;
 import com.nossa_lista.exception.RegraDeNegocioException;
+import com.nossa_lista.repository.EpisodioAssistidoRepository;
 import com.nossa_lista.repository.MidiaListaRepository;
 import com.nossa_lista.repository.MidiaRepository;
 import com.nossa_lista.repository.NotaRepository;
@@ -32,6 +33,7 @@ public class MidiaService {
     private final MidiaRepository midiaRepository;
     private final MidiaListaRepository midiaListaRepository;
     private final NotaRepository notaRepository;
+    private final EpisodioAssistidoRepository episodioAssistidoRepository;
     private final ListaService listaService;
     private final CatalogoService catalogoService;
     private final ListaEventBroker listaEventBroker;
@@ -134,6 +136,16 @@ public class MidiaService {
         }
 
         boolean statusMudou = item.getStatus() != novoStatus;
+        // Voltar pra Fila é "começar do zero": limpa o progresso de episódio
+        // pra não ficar incoerente com o status - sem isso, tocar em
+        // qualquer episódio depois ressuscitava o Assistido sozinho
+        // (EpisodioService.aplicarStatusDerivado só olha pra
+        // EpisodioAssistido, que continuaria cheio). O app já confirma com o
+        // usuário antes de chamar isto (ver MidiaDetailScreen); esta é a
+        // garantia do lado do servidor, que vale independente do cliente.
+        if (novoStatus == StatusMidia.FILA && midia.suportaEpisodios()) {
+            episodioAssistidoRepository.deleteAll(episodioAssistidoRepository.findByListaIdAndMidiaId(lista.getId(), midiaId));
+        }
         item.setStatus(novoStatus);
         if (novoStatus == StatusMidia.ASSISTIDO) {
             item.setDataAssistido(dataAssistidoInformada != null ? dataAssistidoInformada : LocalDateTime.now());
