@@ -43,4 +43,13 @@ public interface MidiaListaRepository extends JpaRepository<MidiaLista, Long> {
     List<MidiaLista> findByMidiaId(Long midiaId);
 
     long countByMidiaId(Long midiaId);
+
+    /**
+     * Varre o catálogo inteiro (não uma lista específica) - usado pelo
+     * backfill de episódios assistidos (ver EpisodioService.backfillEpisodiosAssistidos).
+     * join fetch de midia pelo mesmo motivo de findByMidiaIdAndListaId: a
+     * sessão fecha antes do loop do backfill ler os campos da mídia.
+     */
+    @Query("select ml from MidiaLista ml join fetch ml.midia where ml.status = :status")
+    List<MidiaLista> findByStatusComMidia(@Param("status") StatusMidia status);
 }

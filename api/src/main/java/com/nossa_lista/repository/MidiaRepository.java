@@ -47,4 +47,12 @@ public interface MidiaRepository extends JpaRepository<Midia, Long> {
      */
     @Query("select m from Midia m join MidiaLista ml on ml.midia = m where ml.lista.id = :listaId and m.titulo = :titulo")
     List<Midia> findByListaIdAndTitulo(@Param("listaId") Long listaId, @Param("titulo") String titulo);
+
+    /**
+     * Mídias que perderam o idExterno na migration V16 (origem OMDB/ANILIST
+     * realocada pra TMDB sem id, já que esses provedores deixaram de existir)
+     * - candidatas ao backfill que rebusca no TMDB por título e repovoa (ver
+     * MidiaService.backfillOrigemPerdida).
+     */
+    List<Midia> findByOrigemAndIdExternoIsNull(OrigemMidia origem);
 }

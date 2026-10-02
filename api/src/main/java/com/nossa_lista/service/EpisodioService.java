@@ -8,6 +8,7 @@ import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.domain.Temporada;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.BackfillDuracaoItemDTO;
+import com.nossa_lista.dto.BackfillEpisodiosAssistidosResponseDTO;
 import com.nossa_lista.dto.BackfillEpisodiosResponseDTO;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.StatusMidia;
@@ -225,7 +226,9 @@ public class EpisodioService {
                 for (MidiaLista item : midiaListaRepository.findByMidiaId(midia.getId())) {
                     if (item.getStatus() == StatusMidia.ASSISTIDO) {
                         LocalDateTime referencia = item.getDataAssistido() != null ? item.getDataAssistido() : item.getCriadoEm();
-                        marcarTodosParaBackfill(item.getLista(), midia.getId(), referencia);
+                        // sem especiais, mesma regra de aplicarStatusDerivado - não são
+                        // pré-requisito, então o backfill também não os marca de ofício.
+                        marcarTodosParaBackfill(item.getLista(), midia.getId(), referencia, false);
                         marcadosComoAssistido++;
                     }
                 }
@@ -239,21 +242,75 @@ public class EpisodioService {
     /**
      * Marca tudo como assistido pra uma lista específica, sem checar
      * permissão nem derivar status (a lista já está ASSISTIDO - é a
-     * pré-condição do backfill) - só usado aqui. Mesmo cuidado de
-     * MidiaService.aplicarDuracaoBackfill: backfillEpisodios() chama este
-     * método dentro da própria classe (self-invocation não passa pelo proxy
-     * do Spring, @Transactional não entra em vigor de fato) - saveAll()
-     * explícito garante a gravação mesmo assim.
+     * pré-condição de quem chama) - só usado pelos dois backfills abaixo.
+     * Mesmo cuidado de MidiaService.aplicarDuracaoBackfill: self-invocation
+     * não passa pelo proxy do Spring, @Transactional não entra em vigor de
+     * fato - saveAll() explícito garante a gravação mesmo assim.
      */
     @Transactional
-    public void marcarTodosParaBackfill(Lista lista, Long midiaId, LocalDateTime dataReferencia) {
-        List<Episodio> episodios = episodioRepository.findByMidiaId(midiaId);
+    public void marcarTodosParaBackfill(Lista lista, Long midiaId, LocalDateTime dataReferencia, boolean incluirEspeciais) {
+        List<Episodio> episodios = incluirEspeciais
+                ? episodioRepository.findByMidiaId(midiaId)
+                : episodioRepository.findByMidiaIdSemEspeciais(midiaId);
         Set<Long> jaAssistidosIds = idsAssistidos(lista.getId(), midiaId);
         List<EpisodioAssistido> novos = episodios.stream()
                 .filter(e -> !jaAssistidosIds.contains(e.getId()))
                 .map(e -> EpisodioAssistido.builder().lista(lista).episodio(e).dataAssistido(dataReferencia).build())
                 .toList();
         episodioAssistidoRepository.saveAll(novos);
+    }
+
+    /**
+     * Pra listas com status ASSISTIDO cuja contagem de episódios regulares
+     * assistidos ainda não cobre o total - "ficaram só com a tag, sem os
+     * episódios marcados" (ex: mídia com idExterno nulo até rodar
+     * MidiaService.backfillOrigemPerdida, sem como sincronizar episódio
+     * nenhum até então) - sem isso, minutosEpisodiosAssistidos (e o tempo
+     * assistido mostrado no perfil) ficava menor que o real. Sincroniza
+     * temporadas se ainda não tiver nenhuma e marca os episódios regulares
+     * que faltam, usando a dataAssistido da lista (ou criadoEm, se não
+     * tiver) como referência. Especiais ficam de fora de propósito, mesmo
+     * espírito de aplicarStatusDerivado - só os regulares entram na conta.
+     *
+     * Mesmo cuidado de backfillEpisodios: sem @Transactional no nível
+     * externo, por causa das chamadas HTTP de sincronização dentro do loop.
+     */
+    public BackfillEpisodiosAssistidosResponseDTO backfillEpisodiosAssistidos() {
+        List<MidiaLista> candidatas = midiaListaRepository.findByStatusComMidia(StatusMidia.ASSISTIDO);
+        int elegiveis = 0;
+        int completadas = 0;
+        List<BackfillDuracaoItemDTO> semEpisodios = new ArrayList<>();
+        List<BackfillDuracaoItemDTO> comErro = new ArrayList<>();
+
+        for (MidiaLista item : candidatas) {
+            Midia midia = item.getMidia();
+            if (!midia.suportaEpisodios()) {
+                continue;
+            }
+            elegiveis++;
+            try {
+                List<Temporada> temporadas = temporadaRepository.findByMidiaIdComEpisodiosOrderByNumero(midia.getId());
+                if (temporadas.isEmpty()) {
+                    temporadas = temporadaSincronizacaoService.buscarESincronizar(midia);
+                }
+                if (temporadas.isEmpty()) {
+                    semEpisodios.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), "Provedor não retornou episódios para este título."));
+                    continue;
+                }
+
+                List<Episodio> regulares = episodioRepository.findByMidiaIdSemEspeciais(midia.getId());
+                Set<Long> jaAssistidosIds = idsAssistidos(item.getLista().getId(), midia.getId());
+                boolean faltaAlgum = regulares.stream().anyMatch(e -> !jaAssistidosIds.contains(e.getId()));
+                if (faltaAlgum) {
+                    LocalDateTime referencia = item.getDataAssistido() != null ? item.getDataAssistido() : item.getCriadoEm();
+                    marcarTodosParaBackfill(item.getLista(), midia.getId(), referencia, false);
+                    completadas++;
+                }
+            } catch (Exception e) {
+                comErro.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), e.getMessage()));
+            }
+        }
+        return new BackfillEpisodiosAssistidosResponseDTO(candidatas.size(), elegiveis, completadas, semEpisodios, comErro);
     }
 
     public record ResultadoListagem(List<Temporada> temporadas, Map<Long, LocalDateTime> assistidos) {

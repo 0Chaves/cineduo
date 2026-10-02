@@ -5,7 +5,9 @@ import com.nossa_lista.dto.AtualizacaoConteudoResponseDTO;
 import com.nossa_lista.dto.BackfillAssociacoesResponseDTO;
 import com.nossa_lista.dto.BackfillAtividadeMidiaIdResponseDTO;
 import com.nossa_lista.dto.BackfillDuracaoResponseDTO;
+import com.nossa_lista.dto.BackfillEpisodiosAssistidosResponseDTO;
 import com.nossa_lista.dto.BackfillEpisodiosResponseDTO;
+import com.nossa_lista.dto.BackfillOrigemPerdidaResponseDTO;
 import com.nossa_lista.dto.BackfillTipoAnimeResponseDTO;
 import com.nossa_lista.dto.MigracaoCatalogoResponseDTO;
 import com.nossa_lista.enums.UserRole;
@@ -105,6 +107,31 @@ public class AdminController {
     public BackfillAtividadeMidiaIdResponseDTO backfillAtividadeMidiaId(@AuthenticationPrincipal Usuario usuarioAtual) {
         exigirAdmin(usuarioAtual);
         return atividadeService.backfillMidiaId();
+    }
+
+    /**
+     * Rebusca no TMDB (por título) as mídias que perderam o idExterno na
+     * migration V16 (origem OMDB/ANILIST, provedores removidos) e repovoa
+     * conteúdo (ver MidiaService.backfillOrigemPerdida). Rodar antes de
+     * backfill-episodios-assistidos - sem idExterno não há como sincronizar
+     * episódio nenhum. Idempotente.
+     */
+    @PostMapping("/midias/backfill-origem-perdida")
+    public BackfillOrigemPerdidaResponseDTO backfillOrigemPerdida(@AuthenticationPrincipal Usuario usuarioAtual) {
+        exigirAdmin(usuarioAtual);
+        return midiaService.backfillOrigemPerdida();
+    }
+
+    /**
+     * Pra listas com status Assistido numa série/anime mas sem os episódios
+     * regulares de fato marcados (ver EpisodioService.backfillEpisodiosAssistidos)
+     * - sem isso, o tempo assistido do perfil não refletia o que já foi
+     * assistido de verdade. Idempotente.
+     */
+    @PostMapping("/midias/backfill-episodios-assistidos")
+    public BackfillEpisodiosAssistidosResponseDTO backfillEpisodiosAssistidos(@AuthenticationPrincipal Usuario usuarioAtual) {
+        exigirAdmin(usuarioAtual);
+        return episodioService.backfillEpisodiosAssistidos();
     }
 
     private void exigirAdmin(Usuario usuarioAtual) {
