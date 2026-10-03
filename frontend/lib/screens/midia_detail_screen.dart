@@ -280,6 +280,50 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
     );
   }
 
+  /// Toque no botão de "temporada completa" dentro do card (não no card como
+  /// um todo, que só expande/recolhe) - marca ou desmarca de uma vez todos
+  /// os episódios daquela temporada, sempre com confirmação antes.
+  Future<void> _alternarTemporada(Temporada temporada, bool novoAssistido) async {
+    final confirmar = await _confirmarAlternarTemporada(temporada, novoAssistido);
+    if (confirmar != true || !mounted) return;
+    final app = context.read<AppState>();
+    final atualizadas = await app.marcarTemporada(widget.midiaId, temporada.id, novoAssistido);
+    if (!mounted) return;
+    if (atualizadas == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(app.erro ?? 'Não foi possível concluir a ação.')));
+      return;
+    }
+    setState(() => _temporadas = atualizadas);
+  }
+
+  Future<bool?> _confirmarAlternarTemporada(Temporada temporada, bool novoAssistido) {
+    final total = temporada.episodios.length;
+    final plural = total == 1 ? '' : 's';
+    final titulo = novoAssistido ? 'Marcar temporada como assistida?' : 'Desmarcar temporada?';
+    final mensagem = novoAssistido
+        ? 'Isso vai marcar os $total episódio$plural de "${temporada.rotulo}" como assistidos.'
+        : 'Isso vai desmarcar os $total episódio$plural de "${temporada.rotulo}".';
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: widget.colors.surface,
+        title: Text(titulo, style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
+        content: Text(mensagem, style: AppText.body(color: widget.colors.textSecondary, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('Cancelar', style: AppText.body(color: widget.colors.textMuted, fontSize: 13)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(novoAssistido ? 'Marcar' : 'Desmarcar',
+                style: AppText.body(color: widget.colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Série/anime com progresso de episódio: voltar pra Fila reseta esse
   /// progresso no servidor (ver MidiaService.atualizarStatus) - confirma
   /// antes, já que apaga o que já tinha sido marcado.
@@ -364,6 +408,12 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
         backgroundColor: colors.background,
         elevation: 0,
         iconTheme: IconThemeData(color: colors.textPrimary),
+        actions: [
+          IconButton(
+            icon: Icon(Icons.delete_outline, color: colors.accent),
+            onPressed: () => _confirmarRemover(midia),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -384,6 +434,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
                       erro: _erroTemporadas,
                       temporadas: _temporadas ?? const [],
                       onToggleEpisodio: _alternarEpisodio,
+                      onToggleTemporada: _alternarTemporada,
                       onTentarNovamente: _carregarTemporadas,
                     ),
                     Center(
@@ -459,10 +510,6 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
                 ],
               ],
             ),
-          ),
-          IconButton(
-            icon: Icon(Icons.delete_outline, color: colors.accent),
-            onPressed: () => _confirmarRemover(midia),
           ),
         ],
       ),

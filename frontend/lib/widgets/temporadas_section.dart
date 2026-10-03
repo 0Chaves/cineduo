@@ -15,6 +15,7 @@ class TemporadasSection extends StatefulWidget {
   final bool erro;
   final List<Temporada> temporadas;
   final ValueChanged<Episodio> onToggleEpisodio;
+  final void Function(Temporada temporada, bool novoAssistido) onToggleTemporada;
   final VoidCallback onTentarNovamente;
 
   const TemporadasSection({
@@ -24,6 +25,7 @@ class TemporadasSection extends StatefulWidget {
     required this.erro,
     required this.temporadas,
     required this.onToggleEpisodio,
+    required this.onToggleTemporada,
     required this.onTentarNovamente,
   });
 
@@ -100,10 +102,21 @@ class _TemporadasSectionState extends State<TemporadasSection> {
                   ),
                   Text('${temporada.totalAssistidos}/${temporada.episodios.length}',
                       style: AppText.body(color: colors.textSecondary, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                  const SizedBox(width: 6),
-                  Icon(completa ? Icons.check_circle : Icons.check_circle_outline,
-                      size: 16, color: completa ? colors.accent : colors.textMuted),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
+                  // InkWell próprio, aninhado no InkWell do card: toque aqui
+                  // marca/desmarca a temporada inteira, sem disparar também
+                  // o expandir/recolher do card por baixo (o Flutter resolve
+                  // qual InkWell "ganha" o toque, não propaga os dois).
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: temporada.episodios.isEmpty ? null : () => widget.onToggleTemporada(temporada, !completa),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(completa ? Icons.check_circle : Icons.check_circle_outline,
+                          size: 18, color: completa ? colors.accent : colors.textMuted),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
                   Icon(expandida ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, color: colors.textSecondary),
                 ],
               ),

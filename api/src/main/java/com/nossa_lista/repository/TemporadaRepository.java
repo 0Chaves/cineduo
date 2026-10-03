@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface TemporadaRepository extends JpaRepository<Temporada, Long> {
     /**
@@ -20,4 +21,14 @@ public interface TemporadaRepository extends JpaRepository<Temporada, Long> {
     @Query("select t from Temporada t join fetch t.episodios where t.midia.id = :midiaId " +
            "order by case when t.numero = 0 then 1 else 0 end, t.numero")
     List<Temporada> findByMidiaIdComEpisodiosOrderByNumero(@Param("midiaId") Long midiaId);
+
+    /**
+     * Join fetch de episodios+midia: mesmo motivo de EpisodioRepository.findByIdComTemporadaEMidia -
+     * com open-in-view desabilitado, os proxies lazy precisam estar
+     * inicializados antes do Service checar a que mídia a temporada pertence
+     * e marcar/desmarcar todos os episódios dela de uma vez (ver
+     * EpisodioService.marcarTemporada).
+     */
+    @Query("select t from Temporada t join fetch t.episodios join fetch t.midia where t.id = :temporadaId")
+    Optional<Temporada> findByIdComEpisodiosEMidia(@Param("temporadaId") Long temporadaId);
 }

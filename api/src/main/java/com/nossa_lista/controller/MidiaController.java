@@ -124,6 +124,16 @@ public class MidiaController {
         return new EpisodioMarcarTodosResponseDTO(paraDTO(item), temporadas);
     }
 
+    @PatchMapping("/{id}/temporadas/{temporadaId}")
+    public EpisodioMarcarTodosResponseDTO marcarTemporada(@PathVariable Long id, @PathVariable Long temporadaId,
+                                                             @Valid @RequestBody EpisodioMarcarRequestDTO dto,
+                                                             @AuthenticationPrincipal Usuario usuarioAtual) {
+        MidiaLista item = episodioService.marcarTemporada(id, temporadaId, dto.assistido(), usuarioAtual);
+        var resultado = episodioService.listar(id, usuarioAtual);
+        var temporadas = resultado.temporadas().stream().map(t -> TemporadaResponseDTO.from(t, resultado.assistidos())).toList();
+        return new EpisodioMarcarTodosResponseDTO(paraDTO(item), temporadas);
+    }
+
     private MidiaResponseDTO paraDTO(MidiaLista item) {
         Midia midia = item.getMidia();
         int minutosEpisodios = midia.suportaEpisodios() ? episodioService.somarMinutosAssistidos(midia.getId(), item.getLista().getId()) : 0;

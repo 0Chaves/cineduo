@@ -445,6 +445,14 @@ class AppState extends ChangeNotifier {
     return resultado.temporadas;
   }
 
+  Future<List<Temporada>?> marcarTemporada(int midiaId, int temporadaId, bool assistido) async {
+    final resultado = await _executar(() => _temporadaService.marcarTemporada(midiaId, temporadaId, assistido));
+    if (resultado == null) return null;
+    _midias = _midias.map((m) => m.id == midiaId ? resultado.midia : m).toList();
+    notifyListeners();
+    return resultado.temporadas;
+  }
+
   // ---- Favoritos ----
 
   Future<bool> adicionarFavorito(int midiaId) async {

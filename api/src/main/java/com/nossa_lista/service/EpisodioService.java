@@ -142,6 +142,54 @@ public class EpisodioService {
         return item;
     }
 
+    /**
+     * Marca ou desmarca de uma vez todos os episódios de UMA temporada (não
+     * da mídia inteira - ver marcarTodos) - usado pelo botão de "temporada
+     * completa" no card de cada temporada. Especiais entram normalmente
+     * aqui: diferente de marcarTodos (mídia inteira, onde especiais são
+     * opcionais), aqui a pessoa já escolheu explicitamente marcar/desmarcar
+     * aquela temporada específica, especial ou não.
+     */
+    @Transactional
+    public MidiaLista marcarTemporada(Long midiaId, Long temporadaId, boolean assistido, Usuario usuarioAtual) {
+        Lista lista = listaService.buscarMinhaLista(usuarioAtual);
+        midiaListaRepository.findByMidiaIdAndListaIdParaAtualizacao(midiaId, lista.getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
+
+        MidiaLista item = midiaService.buscarComPermissao(midiaId, usuarioAtual);
+
+        Temporada temporada = temporadaRepository.findByIdComEpisodiosEMidia(temporadaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Temporada não encontrada."));
+        if (!temporada.getMidia().getId().equals(midiaId)) {
+            throw new RecursoNaoEncontradoException("Temporada não encontrada.");
+        }
+        List<Episodio> episodios = temporada.getEpisodios();
+        if (episodios.isEmpty()) {
+            throw new RegraDeNegocioException("Esta temporada não tem episódios para marcar.");
+        }
+
+        if (assistido) {
+            Set<Long> jaAssistidosIds = idsAssistidos(lista.getId(), midiaId);
+            LocalDateTime agora = LocalDateTime.now();
+            List<EpisodioAssistido> novos = episodios.stream()
+                    .filter(e -> !jaAssistidosIds.contains(e.getId()))
+                    .map(e -> EpisodioAssistido.builder().lista(lista).episodio(e).dataAssistido(agora).build())
+                    .toList();
+            episodioAssistidoRepository.saveAll(novos);
+        } else {
+            Set<Long> idsEpisodiosTemporada = episodios.stream().map(Episodio::getId).collect(Collectors.toSet());
+            List<EpisodioAssistido> paraRemover = episodioAssistidoRepository.findByListaIdAndMidiaId(lista.getId(), midiaId).stream()
+                    .filter(ea -> idsEpisodiosTemporada.contains(ea.getEpisodio().getId()))
+                    .toList();
+            episodioAssistidoRepository.deleteAll(paraRemover);
+        }
+
+        aplicarStatusDerivado(item, usuarioAtual);
+        listaEventBroker.midiaAtualizada(lista.getId());
+        listaEventBroker.episodiosAtualizados(lista.getId(), midiaId);
+        return item;
+    }
+
     private Map<Long, LocalDateTime> mapaAssistidos(Long listaId, Long midiaId) {
         return episodioAssistidoRepository.findByListaIdAndMidiaId(listaId, midiaId).stream()
                 .collect(Collectors.toMap(ea -> ea.getEpisodio().getId(), EpisodioAssistido::getDataAssistido));
