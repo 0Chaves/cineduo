@@ -485,6 +485,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
                   [
                     tipoMidiaLabel(midia.tipo),
                     if (midia.ano != null) '${midia.ano}',
+                    if (midia.generos.isNotEmpty) midia.generos.join('/'),
                   ].join(' • '),
                   style: AppText.body(color: colors.textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
                 ),

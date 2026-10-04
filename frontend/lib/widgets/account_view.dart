@@ -249,6 +249,8 @@ class AccountView extends StatelessWidget {
           Expanded(child: _statTile(horasLabel, 'horas assistidas', Icons.schedule)),
           Container(width: 1, height: 40, color: colors.border),
           Expanded(child: _statTile('${app.totalMidiasAssistidas}', 'mídias assistidas', Icons.local_movies_outlined)),
+          Container(width: 1, height: 40, color: colors.border),
+          Expanded(child: _statTile(app.generoMaisAssistido ?? '-', 'gênero mais assistido', Icons.theater_comedy_outlined)),
         ],
       ),
     );
@@ -260,7 +262,11 @@ class AccountView extends StatelessWidget {
       children: [
         Icon(icon, color: colors.accentSoft, size: 20),
         const SizedBox(height: 8),
-        Text(valor, style: AppText.display(color: colors.textPrimary, fontSize: 19, fontWeight: FontWeight.w800)),
+        Text(valor,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.display(color: colors.textPrimary, fontSize: 19, fontWeight: FontWeight.w800)),
         const SizedBox(height: 2),
         Text(rotulo,
             textAlign: TextAlign.center,

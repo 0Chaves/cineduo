@@ -1,5 +1,6 @@
 package com.nossa_lista.service;
 
+import com.nossa_lista.domain.Genero;
 import com.nossa_lista.domain.Midia;
 import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.dto.AtualizacaoConteudoResponseDTO;
@@ -15,6 +16,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Refresh de conteúdo de mídias já cadastradas (ex: uma série ganhou episódios
@@ -34,6 +36,7 @@ public class MidiaAtualizacaoService {
     private final MidiaRepository midiaRepository;
     private final MidiaListaRepository midiaListaRepository;
     private final CatalogoService catalogoService;
+    private final GeneroService generoService;
     private final TemporadaSincronizacaoService temporadaSincronizacaoService;
     private final ListaEventBroker listaEventBroker;
 
@@ -104,6 +107,11 @@ public class MidiaAtualizacaoService {
             }
             if (fresco.duracaoMinutos() != null && !Objects.equals(midia.getDuracaoMinutos(), fresco.duracaoMinutos())) {
                 midia.setDuracaoMinutos(fresco.duracaoMinutos());
+                mudou = true;
+            }
+            Set<Genero> generosFrescos = generoService.resolverConhecidos(fresco.generos());
+            if (!Objects.equals(midia.getGeneros(), generosFrescos)) {
+                midia.setGeneros(generosFrescos);
                 mudou = true;
             }
             if (mudou) {

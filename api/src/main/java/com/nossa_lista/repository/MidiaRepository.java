@@ -55,4 +55,12 @@ public interface MidiaRepository extends JpaRepository<Midia, Long> {
      * MidiaService.backfillOrigemPerdida).
      */
     List<Midia> findByOrigemAndIdExternoIsNull(OrigemMidia origem);
+
+    /**
+     * Mídias importadas (não MANUAL, com idExterno) sem gênero associado -
+     * candidatas ao backfill que rebusca no provedor e resolve gênero pro
+     * vocabulário fechado (ver MidiaService.backfillGeneros).
+     */
+    @Query("select m from Midia m where m.generos is empty and m.origem <> :manual and m.idExterno is not null")
+    List<Midia> findSemGenerosNaoManuaisComIdExterno(@Param("manual") OrigemMidia manual);
 }

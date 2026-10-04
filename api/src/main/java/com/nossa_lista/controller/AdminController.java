@@ -7,6 +7,7 @@ import com.nossa_lista.dto.BackfillAtividadeMidiaIdResponseDTO;
 import com.nossa_lista.dto.BackfillDuracaoResponseDTO;
 import com.nossa_lista.dto.BackfillEpisodiosAssistidosResponseDTO;
 import com.nossa_lista.dto.BackfillEpisodiosResponseDTO;
+import com.nossa_lista.dto.BackfillGenerosResponseDTO;
 import com.nossa_lista.dto.BackfillOrigemPerdidaResponseDTO;
 import com.nossa_lista.dto.BackfillTipoAnimeResponseDTO;
 import com.nossa_lista.dto.MigracaoCatalogoResponseDTO;
@@ -132,6 +133,17 @@ public class AdminController {
     public BackfillEpisodiosAssistidosResponseDTO backfillEpisodiosAssistidos(@AuthenticationPrincipal Usuario usuarioAtual) {
         exigirAdmin(usuarioAtual);
         return episodioService.backfillEpisodiosAssistidos();
+    }
+
+    /**
+     * Mídias importadas sem gênero associado - rebusca o detalhe no provedor
+     * e resolve pro vocabulário fechado (ver MidiaService.backfillGeneros).
+     * Rodar depois de backfill-origem-perdida, se aplicável. Idempotente.
+     */
+    @PostMapping("/midias/backfill-generos")
+    public BackfillGenerosResponseDTO backfillGeneros(@AuthenticationPrincipal Usuario usuarioAtual) {
+        exigirAdmin(usuarioAtual);
+        return midiaService.backfillGeneros();
     }
 
     private void exigirAdmin(Usuario usuarioAtual) {

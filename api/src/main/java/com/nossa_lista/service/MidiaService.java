@@ -1,5 +1,6 @@
 package com.nossa_lista.service;
 
+import com.nossa_lista.domain.Genero;
 import com.nossa_lista.domain.Lista;
 import com.nossa_lista.domain.Midia;
 import com.nossa_lista.domain.MidiaLista;
@@ -7,6 +8,7 @@ import com.nossa_lista.domain.Nota;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.BackfillDuracaoItemDTO;
 import com.nossa_lista.dto.BackfillDuracaoResponseDTO;
+import com.nossa_lista.dto.BackfillGenerosResponseDTO;
 import com.nossa_lista.dto.BackfillOrigemPerdidaResponseDTO;
 import com.nossa_lista.dto.BackfillTipoAnimeResponseDTO;
 import com.nossa_lista.dto.MidiaEscolhaRequestDTO;
@@ -30,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -42,6 +45,7 @@ public class MidiaService {
     private final ListaService listaService;
     private final CatalogoService catalogoService;
     private final TmdbProvedorCatalogo tmdbProvedorCatalogo;
+    private final GeneroService generoService;
     private final ListaEventBroker listaEventBroker;
     private final AtividadeService atividadeService;
 
@@ -102,6 +106,7 @@ public class MidiaService {
                     .duracaoMinutos(resultado.duracaoMinutos())
                     .origem(resultado.origem())
                     .idExterno(resultado.idExterno())
+                    .generos(generoService.resolverConhecidos(resultado.generos()))
                     .build());
         }
 
@@ -362,6 +367,47 @@ public class MidiaService {
                 midia.setDuracaoMinutos(dados.duracaoMinutos());
             }
             midia.setIdExterno(dados.idExterno());
+            midiaRepository.save(midia);
+        });
+    }
+
+    /**
+     * Mídias importadas sem gênero associado - ou nunca tiveram (adicionadas
+     * antes desta feature existir) ou ficaram sem jeito de resolver até
+     * agora (ex: idExterno nulo até rodar backfillOrigemPerdida - rode esse
+     * primeiro). Rebusca o detalhe (não a busca por título - só o detalhe
+     * tem nome de gênero, ver TmdbProvedorCatalogo.generos) e resolve pro
+     * vocabulário fechado via GeneroService.
+     */
+    public BackfillGenerosResponseDTO backfillGeneros() {
+        List<Midia> candidatas = midiaRepository.findSemGenerosNaoManuaisComIdExterno(OrigemMidia.MANUAL);
+        int atualizadas = 0;
+        List<BackfillDuracaoItemDTO> semGenero = new ArrayList<>();
+        List<BackfillDuracaoItemDTO> comErro = new ArrayList<>();
+
+        for (Midia midia : candidatas) {
+            try {
+                ResultadoBuscaCatalogoDTO resultado = catalogoService.buscarPorId(midia.getOrigem(), midia.getIdExterno(), midia.getTipo());
+                Set<Genero> generos = generoService.resolverConhecidos(resultado.generos());
+                if (!generos.isEmpty()) {
+                    aplicarGenerosBackfill(midia.getId(), generos);
+                    atualizadas++;
+                } else {
+                    semGenero.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(),
+                            "Provedor não informou gênero reconhecido para este título."));
+                }
+            } catch (Exception e) {
+                comErro.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), e.getMessage()));
+            }
+        }
+        return new BackfillGenerosResponseDTO(candidatas.size(), atualizadas, semGenero, comErro);
+    }
+
+    /** Mesmo cuidado de aplicarDuracaoBackfill: save() explícito pelo mesmo motivo de self-invocation. */
+    @Transactional
+    public void aplicarGenerosBackfill(Long midiaId, Set<Genero> generos) {
+        midiaRepository.findById(midiaId).ifPresent(midia -> {
+            midia.setGeneros(generos);
             midiaRepository.save(midia);
         });
     }

@@ -83,6 +83,8 @@ class AppState extends ChangeNotifier {
   String _searchQuery = '';
   StatusMidia _statusFilter = StatusMidia.fila;
   SortOption _sortBy = SortOption.recentlyAdded;
+  Set<String> _generoFilter = {};
+  TipoMidia? _tipoFilter;
 
   SharedPreferences? _prefs;
 
@@ -110,6 +112,8 @@ class AppState extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   StatusMidia get statusFilter => _statusFilter;
   SortOption get sortBy => _sortBy;
+  Set<String> get generoFilter => _generoFilter;
+  TipoMidia? get tipoFilter => _tipoFilter;
 
   AppState() {
     _api.onUnauthorized = _tentarRenovarToken;
@@ -572,6 +576,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Vazio = mostra tudo (nenhum gênero marcado por padrão). Não-vazio filtra
+  /// por OR - basta a mídia ter um dos gêneros marcados.
+  void setGenreFilter(Set<String> generos) {
+    _generoFilter = generos;
+    notifyListeners();
+  }
+
+  /// Nulo = mostra todos os tipos (nenhum marcado por padrão, único select -
+  /// marcar outro tipo troca a seleção, marcar o já selecionado de novo limpa).
+  void setTipoFilter(TipoMidia? tipo) {
+    _tipoFilter = tipo;
+    notifyListeners();
+  }
+
   // ---- Dados derivados ----
 
   Map<StatusMidia, int> get totalCounts => {
@@ -590,6 +608,20 @@ class AppState extends ChangeNotifier {
       });
 
   int get totalMidiasAssistidas => totalCounts[StatusMidia.assistido] ?? 0;
+
+  /// Gênero com mais ocorrências entre as mídias assistidas (conta uma vez
+  /// por gênero por mídia, mídias com vários gêneros contam em cada um).
+  /// Nulo se nenhuma mídia assistida tiver gênero.
+  String? get generoMaisAssistido {
+    final contagem = <String, int>{};
+    for (final midia in _midias.where((m) => m.status == StatusMidia.assistido)) {
+      for (final genero in midia.generos) {
+        contagem[genero] = (contagem[genero] ?? 0) + 1;
+      }
+    }
+    if (contagem.isEmpty) return null;
+    return contagem.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+  }
 
   /// O outro membro da lista (a "dupla") - null se a lista ainda não tiver
   /// um segundo membro.
@@ -632,6 +664,8 @@ class AppState extends ChangeNotifier {
       if (_searchQuery.trim().isNotEmpty) {
         if (!midia.titulo.toLowerCase().contains(_searchQuery.toLowerCase())) return false;
       }
+      if (_tipoFilter != null && midia.tipo != _tipoFilter) return false;
+      if (_generoFilter.isNotEmpty && !_generoFilter.any(midia.generos.contains)) return false;
       return true;
     }).toList();
 

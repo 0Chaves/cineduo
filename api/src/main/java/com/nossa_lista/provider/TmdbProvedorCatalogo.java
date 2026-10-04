@@ -150,8 +150,25 @@ public class TmdbProvedorCatalogo implements ProvedorCatalogo {
                 item.overview(),
                 capaUrl,
                 extrairAno(data),
-                duracaoMinutos
+                duracaoMinutos,
+                generos(item)
         );
+    }
+
+    /**
+     * Só o detalhe (/tv/{id}, /movie/{id}) devolve `genres` com nome - a
+     * busca (/search/multi) só tem `genre_ids` sem nome, então aqui sai
+     * vazio nesse caso (sem problema: resolver gênero pra persistir só
+     * acontece depois de buscarPorId, no momento de adicionar de fato).
+     */
+    private List<String> generos(TmdbItem item) {
+        if (item.genres() == null) {
+            return List.of();
+        }
+        return item.genres().stream()
+                .map(TmdbGenero::name)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     /**
@@ -303,7 +320,7 @@ public class TmdbProvedorCatalogo implements ProvedorCatalogo {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record TmdbGenero(@JsonProperty("id") Integer id) {
+    private record TmdbGenero(@JsonProperty("id") Integer id, @JsonProperty("name") String name) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

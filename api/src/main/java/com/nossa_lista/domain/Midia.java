@@ -8,6 +8,8 @@ import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Só conteúdo (título, sinopse, capa, ano, duração) - uma única linha por
@@ -67,6 +69,23 @@ public class Midia {
     /** Última vez que o refresh administrativo comparou/atualizou o conteúdo com o provedor. */
     @Column(name = "atualizado_em")
     private LocalDateTime atualizadoEm;
+
+    /**
+     * Vocabulário fechado (ver Genero/GeneroService) - sem @OrderColumn de
+     * propósito, pra midia_generos ter só as duas colunas (midia_id,
+     * genero_id); ordem de exibição é decidida por quem monta o DTO. Sem
+     * cascade pra Genero: apagar uma mídia nunca deve apagar o gênero em si
+     * (compartilhado entre todas as mídias que o têm), só a linha da
+     * associativa - comportamento padrão do @ManyToMany sem cascade.
+     */
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "midia_generos",
+            joinColumns = @JoinColumn(name = "midia_id"),
+            inverseJoinColumns = @JoinColumn(name = "genero_id")
+    )
+    @Builder.Default
+    private Set<Genero> generos = new HashSet<>();
 
     @PrePersist
     protected void onCreate() {

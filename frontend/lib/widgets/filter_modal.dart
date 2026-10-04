@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/midia.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -9,6 +10,10 @@ Future<void> showFilterModal({
   required AppColors colors,
   required SortOption currentSort,
   required ValueChanged<SortOption> onApplySort,
+  required Set<String> currentGenres,
+  required ValueChanged<Set<String>> onApplyGenres,
+  required TipoMidia? currentTipo,
+  required ValueChanged<TipoMidia?> onApplyTipo,
 }) {
   return showModalBottomSheet(
     context: context,
@@ -18,6 +23,10 @@ Future<void> showFilterModal({
       colors: colors,
       currentSort: currentSort,
       onApplySort: onApplySort,
+      currentGenres: currentGenres,
+      onApplyGenres: onApplyGenres,
+      currentTipo: currentTipo,
+      onApplyTipo: onApplyTipo,
     ),
   );
 }
@@ -26,11 +35,19 @@ class _FilterModalContent extends StatefulWidget {
   final AppColors colors;
   final SortOption currentSort;
   final ValueChanged<SortOption> onApplySort;
+  final Set<String> currentGenres;
+  final ValueChanged<Set<String>> onApplyGenres;
+  final TipoMidia? currentTipo;
+  final ValueChanged<TipoMidia?> onApplyTipo;
 
   const _FilterModalContent({
     required this.colors,
     required this.currentSort,
     required this.onApplySort,
+    required this.currentGenres,
+    required this.onApplyGenres,
+    required this.currentTipo,
+    required this.onApplyTipo,
   });
 
   @override
@@ -39,6 +56,8 @@ class _FilterModalContent extends StatefulWidget {
 
 class _FilterModalContentState extends State<_FilterModalContent> {
   late SortOption _selectedSort = widget.currentSort;
+  late final Set<String> _selectedGenres = {...widget.currentGenres};
+  late TipoMidia? _selectedTipo = widget.currentTipo;
 
   static const _sortOptions = [
     (id: SortOption.alphabetical, label: 'Ordem Alfabética (A-Z)'),
@@ -127,6 +146,75 @@ class _FilterModalContentState extends State<_FilterModalContent> {
                   ),
                 );
               }),
+              const SizedBox(height: 16),
+              Text('GÊNERO',
+                  style: AppText.body(
+                      color: colors.textSecondary, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.5)),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: todosOsGeneros.map((genero) {
+                  final isSelected = _selectedGenres.contains(genero);
+                  return InkWell(
+                    onTap: () => setState(() {
+                      if (isSelected) {
+                        _selectedGenres.remove(genero);
+                      } else {
+                        _selectedGenres.add(genero);
+                      }
+                    }),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isSelected ? colors.accent : colors.surfaceAlt,
+                        border: isSelected ? null : Border.all(color: colors.border),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(genero,
+                          style: AppText.body(
+                              color: isSelected ? Colors.white : colors.textPrimary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              Text('TIPO',
+                  style: AppText.body(
+                      color: colors.textSecondary, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.5)),
+              const SizedBox(height: 10),
+              Row(
+                children: TipoMidia.values.map((tipo) {
+                  final isSelected = _selectedTipo == tipo;
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: InkWell(
+                        onTap: () => setState(() => _selectedTipo = isSelected ? null : tipo),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: isSelected ? colors.accent : colors.surfaceAlt,
+                            border: isSelected ? null : Border.all(color: colors.border),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(tipoMidiaLabel(tipo),
+                              textAlign: TextAlign.center,
+                              style: AppText.body(
+                                  color: isSelected ? Colors.white : colors.textPrimary,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
@@ -139,6 +227,8 @@ class _FilterModalContentState extends State<_FilterModalContent> {
                   ),
                   onPressed: () {
                     widget.onApplySort(_selectedSort);
+                    widget.onApplyGenres(_selectedGenres);
+                    widget.onApplyTipo(_selectedTipo);
                     Navigator.of(context).pop();
                   },
                   child: Text('APLICAR FILTROS',
