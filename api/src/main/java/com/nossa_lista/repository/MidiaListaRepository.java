@@ -13,12 +13,17 @@ import java.util.Optional;
 
 public interface MidiaListaRepository extends JpaRepository<MidiaLista, Long> {
     /**
-     * Join fetch de midia+adicionadoPor: com open-in-view desabilitado, a
+     * Join fetch de midia+adicionadoPor+generos: com open-in-view desabilitado, a
      * sessão fecha ao fim da transação e os proxies lazy precisam estar
      * inicializados antes de o Controller montar o DTO. É por aqui que passa
      * toda checagem de permissão da área de mídia (ver MidiaService.buscarComPermissao).
+     * generos é "left join fetch" (não "join"): é a única coleção to-many
+     * aqui (midia/adicionadoPor são to-one, não contam pra limite do
+     * Hibernate de 1 coleção por query), e precisa ser "left" porque mídia
+     * sem nenhum gênero não pode sumir do resultado - "distinct" evita
+     * duplicar a MidiaLista quando a mídia tem mais de um gênero.
      */
-    @Query("select ml from MidiaLista ml join fetch ml.midia join fetch ml.adicionadoPor where ml.midia.id = :midiaId and ml.lista.id = :listaId")
+    @Query("select distinct ml from MidiaLista ml join fetch ml.midia m join fetch ml.adicionadoPor left join fetch m.generos where ml.midia.id = :midiaId and ml.lista.id = :listaId")
     Optional<MidiaLista> findByMidiaIdAndListaId(@Param("midiaId") Long midiaId, @Param("listaId") Long listaId);
 
     /**
@@ -33,10 +38,10 @@ public interface MidiaListaRepository extends JpaRepository<MidiaLista, Long> {
 
     boolean existsByMidiaIdAndListaId(Long midiaId, Long listaId);
 
-    @Query("select ml from MidiaLista ml join fetch ml.midia join fetch ml.adicionadoPor where ml.lista.id = :listaId order by ml.criadoEm desc")
+    @Query("select distinct ml from MidiaLista ml join fetch ml.midia m join fetch ml.adicionadoPor left join fetch m.generos where ml.lista.id = :listaId order by ml.criadoEm desc")
     List<MidiaLista> findByListaIdComMidiaEAdicionadoPorOrderByCriadoEmDesc(@Param("listaId") Long listaId);
 
-    @Query("select ml from MidiaLista ml join fetch ml.midia join fetch ml.adicionadoPor where ml.lista.id = :listaId and ml.status = :status order by ml.criadoEm desc")
+    @Query("select distinct ml from MidiaLista ml join fetch ml.midia m join fetch ml.adicionadoPor left join fetch m.generos where ml.lista.id = :listaId and ml.status = :status order by ml.criadoEm desc")
     List<MidiaLista> findByListaIdAndStatusComMidiaEAdicionadoPorOrderByCriadoEmDesc(@Param("listaId") Long listaId, @Param("status") StatusMidia status);
 
     /** Todas as listas que têm uma mídia - usado pra decidir se ela ficou órfã (remover) e pro fan-out de eventos do refresh admin. */
