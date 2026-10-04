@@ -404,14 +404,42 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
 
     return Scaffold(
       backgroundColor: colors.background,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: colors.background,
+        backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: IconThemeData(color: colors.textPrimary),
+        leading: Padding(
+          padding: const EdgeInsets.all(8),
+          child: InkWell(
+            onTap: () => Navigator.of(context).pop(),
+            borderRadius: BorderRadius.circular(18),
+            child: _iconeCircularAppBar(Icons.arrow_back),
+          ),
+        ),
         actions: [
-          IconButton(
-            icon: Icon(Icons.delete_outline, color: colors.accent),
-            onPressed: () => _confirmarRemover(midia),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: PopupMenuButton<String>(
+              color: colors.surface,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              onSelected: (valor) {
+                if (valor == 'remover') _confirmarRemover(midia);
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'remover',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline, color: colors.accent, size: 18),
+                      const SizedBox(width: 10),
+                      Text('Remover da lista',
+                          style: AppText.body(color: colors.accent, fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ],
+              child: _iconeCircularAppBar(Icons.more_vert),
+            ),
           ),
         ],
       ),
@@ -423,7 +451,8 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildHeaderBar(colors, midia),
+                  _buildBanner(colors, midia),
+                  _buildInfo(colors, midia),
                   _buildStatusRow(colors, midia),
                   _buildRatingRow(colors, minhaNota, parceiro, notaParceiro),
                   if (midia.suportaEpisodios) ...[
@@ -462,54 +491,42 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
     );
   }
 
-  Widget _buildHeaderBar(AppColors colors, Midia midia) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  /// Ícone usado tanto no botão de voltar quanto no de abrir o menu - fundo
+  /// escuro translúcido fixo (não as cores do tema), porque flutua sobre uma
+  /// imagem de capa arbitrária, não sobre o background normal do app.
+  Widget _iconeCircularAppBar(IconData icon) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.black38),
+      child: Icon(icon, color: Colors.white, size: 20),
+    );
+  }
+
+  /// Banner full-bleed cobrindo 2/3 da tela, com fade na base pra se
+  /// dissolver no fundo da tela em vez de terminar numa borda dura.
+  Widget _buildBanner(AppColors colors, Midia midia) {
+    final altura = MediaQuery.of(context).size.height * 2 / 3;
+    return SizedBox(
+      width: double.infinity,
+      height: altura,
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          if (midia.capaUrl != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: SizedBox(width: 56, height: 80, child: NetworkPoster(url: midia.capaUrl, colors: colors)),
-            ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(midia.titulo,
-                    style: AppText.display(color: colors.textPrimary, fontSize: 19, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    tipoMidiaLabel(midia.tipo),
-                    if (midia.ano != null) '${midia.ano}',
-                    if (midia.generos.isNotEmpty) midia.generos.join('/'),
-                  ].join(' • '),
-                  style: AppText.body(color: colors.textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
+          NetworkPoster(url: midia.capaUrl, colors: colors),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: altura * 0.4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [colors.background.withValues(alpha: 0), colors.background],
                 ),
-                if (midia.status == StatusMidia.assistido && midia.dataAssistido != null) ...[
-                  const SizedBox(height: 4),
-                  GestureDetector(
-                    onTap: () => _marcarComoAssistido(midia),
-                    child: Row(
-                      children: [
-                        Icon(Icons.event_available, size: 12, color: colors.accent),
-                        const SizedBox(width: 4),
-                        Text('Assistido em ${_formatarData(midia.dataAssistido!)}',
-                            style: AppText.body(color: colors.accent, fontSize: 11, fontWeight: FontWeight.w700)),
-                        const SizedBox(width: 5),
-                        Icon(Icons.edit, size: 11, color: colors.textMuted),
-                      ],
-                    ),
-                  ),
-                ],
-                if (midia.sinopse != null && midia.sinopse!.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  _buildSinopse(colors, midia.sinopse!),
-                ],
-              ],
+              ),
             ),
           ),
         ],
@@ -517,8 +534,52 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
     );
   }
 
+  Widget _buildInfo(AppColors colors, Midia midia) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(midia.titulo,
+              textAlign: TextAlign.start,
+              style: AppText.display(color: colors.textPrimary, fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          Text(
+            [
+              tipoMidiaLabel(midia.tipo),
+              if (midia.ano != null) '${midia.ano}',
+              if (midia.generos.isNotEmpty) midia.generos.join('/'),
+            ].join(' • '),
+            textAlign: TextAlign.start,
+            style: AppText.body(color: colors.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          if (midia.status == StatusMidia.assistido && midia.dataAssistido != null) ...[
+            const SizedBox(height: 4),
+            GestureDetector(
+              onTap: () => _marcarComoAssistido(midia),
+              child: Row(
+                children: [
+                  Icon(Icons.event_available, size: 12, color: colors.accent),
+                  const SizedBox(width: 4),
+                  Text('Assistido em ${_formatarData(midia.dataAssistido!)}',
+                      style: AppText.body(color: colors.accent, fontSize: 11, fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 5),
+                  Icon(Icons.edit, size: 11, color: colors.textMuted),
+                ],
+              ),
+            ),
+          ],
+          if (midia.sinopse != null && midia.sinopse!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _buildSinopse(colors, midia.sinopse!),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildSinopse(AppColors colors, String sinopse) {
-    final style = AppText.body(color: colors.textMuted, fontSize: 11.5, height: 1.3);
+    final style = AppText.body(color: colors.textMuted, fontSize: 13, height: 1.3);
     return LayoutBuilder(
       builder: (context, constraints) {
         final tp = TextPainter(
@@ -531,6 +592,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(sinopse,
+                textAlign: TextAlign.justify,
                 maxLines: _sinopseExpandida ? null : 3,
                 overflow: _sinopseExpandida ? TextOverflow.visible : TextOverflow.ellipsis,
                 style: style),
