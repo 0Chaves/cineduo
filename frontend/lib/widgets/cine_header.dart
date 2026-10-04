@@ -89,7 +89,7 @@ class CineHeader extends StatelessWidget {
               controller: searchController,
               style: AppText.body(color: colors.textPrimary, fontSize: 14),
               decoration: InputDecoration(
-                hintText: 'Buscar filmes, séries ou animes...',
+                hintText: 'Pesquisar na lista...',
                 hintStyle: AppText.body(color: colors.textMuted, fontSize: 13),
                 prefixIcon: Icon(Icons.search, color: colors.textMuted, size: 18),
                 suffixIcon: searchQuery.isNotEmpty
@@ -107,7 +107,7 @@ class CineHeader extends StatelessWidget {
           Text.rich(
             TextSpan(children: [
               TextSpan(
-                text: 'Total de filmes/séries no catálogo: ',
+                text: 'Total de filmes/séries na lista: ',
                 style: AppText.body(color: colors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
               ),
               TextSpan(
