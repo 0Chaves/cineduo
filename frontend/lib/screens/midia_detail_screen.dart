@@ -28,6 +28,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
   bool _enviandoComentario = false;
   bool _sinopseExpandida = false;
   final _comentarioController = TextEditingController();
+  final _scrollController = ScrollController();
   StreamSubscription<int>? _comentariosAtualizadosSubscription;
 
   List<Temporada>? _temporadas;
@@ -62,6 +63,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
     _comentariosAtualizadosSubscription?.cancel();
     _episodiosAtualizadosSubscription?.cancel();
     _comentarioController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -446,43 +448,61 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
       body: Column(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildBanner(colors, midia),
-                  _buildInfo(colors, midia),
-                  _buildStatusRow(colors, midia),
-                  _buildRatingRow(colors, minhaNota, parceiro, notaParceiro),
-                  if (midia.suportaEpisodios) ...[
-                    const SizedBox(height: 8),
-                    TemporadasSection(
-                      colors: colors,
-                      carregando: _carregandoTemporadas,
-                      erro: _erroTemporadas,
-                      temporadas: _temporadas ?? const [],
-                      onToggleEpisodio: _alternarEpisodio,
-                      onToggleTemporada: _alternarTemporada,
-                      onTentarNovamente: _carregarTemporadas,
-                    ),
-                    Center(
-                      child: TextButton(
-                        onPressed: () => _abrirMarcarTodos(midia),
-                        child: Text('Marcar como assistido',
-                            style: AppText.body(color: colors.accent, fontSize: 12.5, fontWeight: FontWeight.w700)),
+            child: Stack(
+              children: [
+                _buildBanner(colors, midia),
+                SingleChildScrollView(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(height: _alturaBanner(context)),
+                      // Fundo opaco: é o que faz este bloco cobrir o banner
+                      // de verdade conforme sobe, em vez de deixá-lo
+                      // transparecer por baixo durante a rolagem.
+                      Container(
+                        color: colors.background,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildInfo(colors, midia),
+                            _buildStatusRow(colors, midia),
+                            _buildRatingRow(colors, minhaNota, parceiro, notaParceiro),
+                            if (midia.suportaEpisodios) ...[
+                              const SizedBox(height: 8),
+                              TemporadasSection(
+                                colors: colors,
+                                carregando: _carregandoTemporadas,
+                                erro: _erroTemporadas,
+                                temporadas: _temporadas ?? const [],
+                                onToggleEpisodio: _alternarEpisodio,
+                                onToggleTemporada: _alternarTemporada,
+                                onTentarNovamente: _carregarTemporadas,
+                              ),
+                              Center(
+                                child: TextButton(
+                                  onPressed: () => _abrirMarcarTodos(midia),
+                                  child: Text('Marcar como assistido',
+                                      style: AppText.body(color: colors.accent, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                                ),
+                              ),
+                            ],
+                            const Divider(height: 24),
+                            _carregandoComentarios
+                                ? Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 24),
+                                    child: Center(child: CircularProgressIndicator(color: colors.accent)),
+                                  )
+                                : _buildComentarios(colors, usuarioAtual),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                  const Divider(height: 24),
-                  _carregandoComentarios
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: Center(child: CircularProgressIndicator(color: colors.accent)),
-                        )
-                      : _buildComentarios(colors, usuarioAtual),
-                ],
-              ),
+                    ],
+                  ),
+                ),
+                _buildFadeDoBanner(colors),
+              ],
             ),
           ),
           SafeArea(top: false, child: _buildComposer(colors)),
@@ -503,33 +523,78 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
     );
   }
 
-  /// Banner full-bleed cobrindo 2/3 da tela, com fade na base pra se
-  /// dissolver no fundo da tela em vez de terminar numa borda dura.
+  /// Altura cheia do banner (2/3 da tela) - compartilhada entre o banner em
+  /// si e o espaçador que abre espaço pra ele no topo do conteúdo rolável.
+  double _alturaBanner(BuildContext context) => MediaQuery.of(context).size.height * 2 / 3;
+
+  /// Banner full-bleed cobrindo 2/3 da tela. Fica atrás do conteúdo rolável
+  /// num Stack (não dentro do próprio scroll) e sobe à metade da velocidade
+  /// dele conforme rola - efeito de paralaxe em duas camadas: o conteúdo
+  /// cobre o banner progressivamente, mas o banner também desliza pra cima
+  /// enquanto isso, em vez de ficar parado feito header fixo. O fade de
+  /// transição mora em _buildFadeDoBanner, não aqui - ver o comentário lá.
   Widget _buildBanner(AppColors colors, Midia midia) {
-    final altura = MediaQuery.of(context).size.height * 2 / 3;
-    return SizedBox(
-      width: double.infinity,
-      height: altura,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          NetworkPoster(url: midia.capaUrl, colors: colors),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: altura * 0.4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [colors.background.withValues(alpha: 0), colors.background],
-                ),
-              ),
+    final altura = _alturaBanner(context);
+    return AnimatedBuilder(
+      animation: _scrollController,
+      builder: (context, child) {
+        final offset = _scrollController.hasClients ? _scrollController.offset : 0.0;
+        final deslocamento = (offset * 0.5).clamp(0.0, altura);
+        return Positioned(
+          top: -deslocamento,
+          left: 0,
+          right: 0,
+          height: altura,
+          child: child!,
+        );
+      },
+      child: NetworkPoster(url: midia.capaUrl, colors: colors),
+    );
+  }
+
+  /// Fade de transição entre o banner e o conteúdo - separado do banner de
+  /// propósito. Se o gradiente vivesse dentro do banner (que sobe à metade
+  /// da velocidade do scroll), ele se desalinharia do topo do bloco opaco de
+  /// conteúdo (que sobe a 1x) assim que a rolagem começasse. Em vez disso,
+  /// esta faixa acompanha o conteúdo 1-pra-1 - sempre fica bem na costura
+  /// entre as duas camadas, seja essa costura sobre o banner ou já sobre o
+  /// próprio conteúdo. IgnorePointer porque é só visual, por cima de tudo.
+  Widget _buildFadeDoBanner(AppColors colors) {
+    final altura = _alturaBanner(context);
+    // AnimatedBuilder precisa ficar direto no Stack (sem IgnorePointer por
+    // fora): Positioned só posiciona de verdade quando o Stack é o ancestral
+    // RenderObjectWidget mais próximo dele. Com algo no meio, o Positioned
+    // aplica seus dados no lugar errado e este filho vira "não posicionado",
+    // esticando pra tela inteira em vez de ficar confinado à faixa do fade -
+    // foi exatamente o branco cobrindo tudo relatado depois do teste no
+    // celular. IgnorePointer entra por dentro, só em volta do DecoratedBox.
+    return AnimatedBuilder(
+      animation: _scrollController,
+      builder: (context, child) {
+        final offset = _scrollController.hasClients ? _scrollController.offset : 0.0;
+        // A costura é onde o conteúdo opaco começa (acompanha o scroll 1x).
+        // O fade tem que TERMINAR bem nela, não começar ali - senão a faixa
+        // cai dentro do próprio conteúdo (status, nota) e lava as cores por
+        // cima em vez de só servir de transição sobre o banner.
+        final costura = altura - offset.clamp(0.0, double.infinity);
+        return Positioned(
+          top: costura - altura * 0.4,
+          left: 0,
+          right: 0,
+          height: altura * 0.4,
+          child: child!,
+        );
+      },
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [colors.background.withValues(alpha: 0), colors.background],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
