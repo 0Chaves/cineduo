@@ -1,5 +1,6 @@
 package com.nossa_lista.service;
 
+import com.nossa_lista.domain.Genero;
 import com.nossa_lista.domain.Lista;
 import com.nossa_lista.domain.Midia;
 import com.nossa_lista.domain.MidiaLista;
@@ -7,16 +8,23 @@ import com.nossa_lista.domain.Nota;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.BackfillDuracaoItemDTO;
 import com.nossa_lista.dto.BackfillDuracaoResponseDTO;
+import com.nossa_lista.dto.BackfillGenerosResponseDTO;
+import com.nossa_lista.dto.BackfillOrigemPerdidaResponseDTO;
+import com.nossa_lista.dto.BackfillTipoAnimeResponseDTO;
 import com.nossa_lista.dto.MidiaEscolhaRequestDTO;
 import com.nossa_lista.dto.ResultadoBuscaCatalogoDTO;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.StatusMidia;
+import com.nossa_lista.enums.TipoMidia;
 import com.nossa_lista.exception.RecursoNaoEncontradoException;
 import com.nossa_lista.exception.RegraDeNegocioException;
+import com.nossa_lista.provider.TmdbProvedorCatalogo;
+import com.nossa_lista.repository.EpisodioAssistidoRepository;
 import com.nossa_lista.repository.MidiaListaRepository;
 import com.nossa_lista.repository.MidiaRepository;
 import com.nossa_lista.repository.NotaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -32,8 +41,11 @@ public class MidiaService {
     private final MidiaRepository midiaRepository;
     private final MidiaListaRepository midiaListaRepository;
     private final NotaRepository notaRepository;
+    private final EpisodioAssistidoRepository episodioAssistidoRepository;
     private final ListaService listaService;
     private final CatalogoService catalogoService;
+    private final TmdbProvedorCatalogo tmdbProvedorCatalogo;
+    private final GeneroService generoService;
     private final ListaEventBroker listaEventBroker;
     private final AtividadeService atividadeService;
 
@@ -94,6 +106,7 @@ public class MidiaService {
                     .duracaoMinutos(resultado.duracaoMinutos())
                     .origem(resultado.origem())
                     .idExterno(resultado.idExterno())
+                    .generos(generoService.resolverConhecidos(resultado.generos()))
                     .build());
         }
 
@@ -134,6 +147,16 @@ public class MidiaService {
         }
 
         boolean statusMudou = item.getStatus() != novoStatus;
+        // Voltar pra Fila é "começar do zero": limpa o progresso de episódio
+        // pra não ficar incoerente com o status - sem isso, tocar em
+        // qualquer episódio depois ressuscitava o Assistido sozinho
+        // (EpisodioService.aplicarStatusDerivado só olha pra
+        // EpisodioAssistido, que continuaria cheio). O app já confirma com o
+        // usuário antes de chamar isto (ver MidiaDetailScreen); esta é a
+        // garantia do lado do servidor, que vale independente do cliente.
+        if (novoStatus == StatusMidia.FILA && midia.suportaEpisodios()) {
+            episodioAssistidoRepository.deleteAll(episodioAssistidoRepository.findByListaIdAndMidiaId(lista.getId(), midiaId));
+        }
         item.setStatus(novoStatus);
         if (novoStatus == StatusMidia.ASSISTIDO) {
             item.setDataAssistido(dataAssistidoInformada != null ? dataAssistidoInformada : LocalDateTime.now());
@@ -172,7 +195,7 @@ public class MidiaService {
     }
 
     /**
-     * Preenche duracaoMinutos das mídias importadas (TMDB/OMDb/AniList) que
+     * Preenche duracaoMinutos das mídias importadas (TMDB) que
      * ficaram sem esse dado por terem sido adicionadas antes do campo existir.
      * Uso único, disparado manualmente por um admin (ver AdminController) -
      * opera sobre o catálogo compartilhado inteiro, sem relação com nenhuma
@@ -220,6 +243,171 @@ public class MidiaService {
     public void aplicarDuracaoBackfill(Long midiaId, int duracaoMinutos) {
         midiaRepository.findById(midiaId).ifPresent(midia -> {
             midia.setDuracaoMinutos(duracaoMinutos);
+            midiaRepository.save(midia);
+        });
+    }
+
+    /**
+     * Reclassifica SERIE -> ANIME nas mídias do TMDB que já existiam antes de
+     * TmdbProvedorCatalogo.inferirTipo detectar anime na busca - sem este
+     * backfill ficariam SERIE pra sempre, já que a detecção só roda numa
+     * busca nova, não no refresh regular (MidiaAtualizacaoService não compara
+     * tipo). Só altera tipo; temporadas/episódios/EpisodioAssistido/notas/
+     * comentários/favoritos já existentes são preservados - nenhum deles
+     * depende de tipo além de Midia.suportaEpisodios(), que já trata SERIE e
+     * ANIME da mesma forma.
+     *
+     * Uma colisão de UNIQUE(origem, idExterno, tipo) é teoricamente possível
+     * (o mesmo título já cadastrado como SERIE, de antes desta detecção
+     * existir, e como ANIME, criado por outra lista depois) - cai no catch
+     * comum e aparece em comErro, sem derrubar o restante do lote.
+     */
+    public BackfillTipoAnimeResponseDTO backfillTipoAnime() {
+        List<Midia> candidatas = midiaRepository.findByOrigemAndTipoAndIdExternoIsNotNull(OrigemMidia.TMDB, TipoMidia.SERIE);
+        int reclassificadas = 0;
+        List<BackfillDuracaoItemDTO> comErro = new ArrayList<>();
+
+        for (Midia midia : candidatas) {
+            try {
+                if (tmdbProvedorCatalogo.isAnimeSerie(midia.getIdExterno())) {
+                    aplicarReclassificacaoAnime(midia.getId());
+                    reclassificadas++;
+                }
+            } catch (Exception e) {
+                comErro.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), e.getMessage()));
+            }
+        }
+        return new BackfillTipoAnimeResponseDTO(candidatas.size(), reclassificadas, comErro);
+    }
+
+    /** Mesmo cuidado de aplicarDuracaoBackfill: save() explícito pelo mesmo motivo de self-invocation. */
+    @Transactional
+    public void aplicarReclassificacaoAnime(Long midiaId) {
+        midiaRepository.findById(midiaId).ifPresent(midia -> {
+            midia.setTipo(TipoMidia.ANIME);
+            midiaRepository.save(midia);
+        });
+    }
+
+    /**
+     * Mídias que perderam o idExterno na migration V16 (origem OMDB/ANILIST
+     * realocada pra TMDB sem id - ver motivação lá) ficam sem jeito de
+     * sincronizar conteúdo/episódios até serem rebuscadas de verdade no TMDB.
+     * Busca por título, exige o mesmo "formato" (filme bate só com filme;
+     * série/anime bate com qualquer um dos dois, já que a classificação pode
+     * mudar - ver TmdbProvedorCatalogo.inferirTipo) e o título idêntico
+     * (ignorando caixa/espaços); mais de um resultado assim só é aceito se o
+     * ano bater com o já salvo. Qualquer ambiguidade restante não arrisca
+     * escolher errado - fica pra revisão manual.
+     *
+     * Repovoa tipo/título/sinopse/capa/ano/idExterno com o que o TMDB
+     * devolveu; duracaoMinutos só é sobrescrito se o TMDB informou um valor
+     * (senão mantém o que já existia). Uma colisão de UNIQUE(origem,
+     * idExterno, tipo) é possível se esse mesmo título já foi readicionado do
+     * zero por alguém depois da remoção da OMDb/AniList - nesse caso as duas
+     * entradas precisam ser mescladas manualmente (ver
+     * POST /admin/midias/mesclar-duplicatas), não algo pra decidir sozinho aqui.
+     */
+    public BackfillOrigemPerdidaResponseDTO backfillOrigemPerdida() {
+        List<Midia> candidatas = midiaRepository.findByOrigemAndIdExternoIsNull(OrigemMidia.TMDB);
+        int repovoadas = 0;
+        List<BackfillDuracaoItemDTO> naoEncontradas = new ArrayList<>();
+        List<BackfillDuracaoItemDTO> ambiguas = new ArrayList<>();
+        List<BackfillDuracaoItemDTO> precisamMesclarManualmente = new ArrayList<>();
+        List<BackfillDuracaoItemDTO> comErro = new ArrayList<>();
+
+        for (Midia midia : candidatas) {
+            try {
+                List<ResultadoBuscaCatalogoDTO> resultados = tmdbProvedorCatalogo.buscar(midia.getTitulo());
+                List<ResultadoBuscaCatalogoDTO> candidatosCorrespondentes = candidatosCorrespondentes(midia, resultados);
+                if (candidatosCorrespondentes.isEmpty()) {
+                    naoEncontradas.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), "Nenhum resultado com o mesmo título e tipo no TMDB."));
+                } else if (candidatosCorrespondentes.size() > 1) {
+                    ambiguas.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), "Mais de um resultado com o mesmo título no TMDB."));
+                } else {
+                    aplicarRepovoamento(midia.getId(), candidatosCorrespondentes.get(0));
+                    repovoadas++;
+                }
+            } catch (DataIntegrityViolationException ex) {
+                precisamMesclarManualmente.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(),
+                        "Já existe mídia cadastrada com o mesmo título/tipo no TMDB - provável duplicata, resolva com POST /admin/midias/mesclar-duplicatas."));
+            } catch (Exception e) {
+                comErro.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), e.getMessage()));
+            }
+        }
+        return new BackfillOrigemPerdidaResponseDTO(candidatas.size(), repovoadas, naoEncontradas, ambiguas, precisamMesclarManualmente, comErro);
+    }
+
+    private List<ResultadoBuscaCatalogoDTO> candidatosCorrespondentes(Midia midia, List<ResultadoBuscaCatalogoDTO> resultados) {
+        boolean eFilme = midia.getTipo() == TipoMidia.FILME;
+        List<ResultadoBuscaCatalogoDTO> mesmoTituloEFormato = resultados.stream()
+                .filter(r -> eFilme ? r.tipo() == TipoMidia.FILME : r.tipo() != TipoMidia.FILME)
+                .filter(r -> r.titulo() != null && r.titulo().trim().equalsIgnoreCase(midia.getTitulo().trim()))
+                .toList();
+        if (mesmoTituloEFormato.size() <= 1 || midia.getAno() == null) {
+            return mesmoTituloEFormato;
+        }
+        List<ResultadoBuscaCatalogoDTO> comMesmoAno = mesmoTituloEFormato.stream()
+                .filter(r -> midia.getAno().equals(r.ano()))
+                .toList();
+        return comMesmoAno.size() == 1 ? comMesmoAno : mesmoTituloEFormato;
+    }
+
+    /** Mesmo cuidado de aplicarDuracaoBackfill: save() explícito pelo mesmo motivo de self-invocation. */
+    @Transactional
+    public void aplicarRepovoamento(Long midiaId, ResultadoBuscaCatalogoDTO dados) {
+        midiaRepository.findById(midiaId).ifPresent(midia -> {
+            midia.setTipo(dados.tipo());
+            midia.setTitulo(dados.titulo());
+            midia.setTituloOriginal(dados.tituloOriginal());
+            midia.setSinopse(dados.sinopse());
+            midia.setCapaUrl(dados.capaUrl());
+            midia.setAno(dados.ano());
+            if (dados.duracaoMinutos() != null) {
+                midia.setDuracaoMinutos(dados.duracaoMinutos());
+            }
+            midia.setIdExterno(dados.idExterno());
+            midiaRepository.save(midia);
+        });
+    }
+
+    /**
+     * Mídias importadas sem gênero associado - ou nunca tiveram (adicionadas
+     * antes desta feature existir) ou ficaram sem jeito de resolver até
+     * agora (ex: idExterno nulo até rodar backfillOrigemPerdida - rode esse
+     * primeiro). Rebusca o detalhe (não a busca por título - só o detalhe
+     * tem nome de gênero, ver TmdbProvedorCatalogo.generos) e resolve pro
+     * vocabulário fechado via GeneroService.
+     */
+    public BackfillGenerosResponseDTO backfillGeneros() {
+        List<Midia> candidatas = midiaRepository.findSemGenerosNaoManuaisComIdExterno(OrigemMidia.MANUAL);
+        int atualizadas = 0;
+        List<BackfillDuracaoItemDTO> semGenero = new ArrayList<>();
+        List<BackfillDuracaoItemDTO> comErro = new ArrayList<>();
+
+        for (Midia midia : candidatas) {
+            try {
+                ResultadoBuscaCatalogoDTO resultado = catalogoService.buscarPorId(midia.getOrigem(), midia.getIdExterno(), midia.getTipo());
+                Set<Genero> generos = generoService.resolverConhecidos(resultado.generos());
+                if (!generos.isEmpty()) {
+                    aplicarGenerosBackfill(midia.getId(), generos);
+                    atualizadas++;
+                } else {
+                    semGenero.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(),
+                            "Provedor não informou gênero reconhecido para este título."));
+                }
+            } catch (Exception e) {
+                comErro.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), e.getMessage()));
+            }
+        }
+        return new BackfillGenerosResponseDTO(candidatas.size(), atualizadas, semGenero, comErro);
+    }
+
+    /** Mesmo cuidado de aplicarDuracaoBackfill: save() explícito pelo mesmo motivo de self-invocation. */
+    @Transactional
+    public void aplicarGenerosBackfill(Long midiaId, Set<Genero> generos) {
+        midiaRepository.findById(midiaId).ifPresent(midia -> {
+            midia.setGeneros(generos);
             midiaRepository.save(midia);
         });
     }

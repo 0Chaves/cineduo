@@ -24,6 +24,7 @@ class Atividade {
   final TipoAtividade tipo;
   final Usuario usuario;
   final String midiaTitulo;
+  final int? midiaId;
   final String? comentarioTexto;
   final StatusMidia? statusNovo;
   final String criadoEm;
@@ -33,6 +34,7 @@ class Atividade {
     required this.tipo,
     required this.usuario,
     required this.midiaTitulo,
+    this.midiaId,
     this.comentarioTexto,
     this.statusNovo,
     required this.criadoEm,
@@ -44,6 +46,7 @@ class Atividade {
       tipo: tipoAtividadeFromApi(json['tipo'] as String?),
       usuario: Usuario.fromJson(json['usuario'] as Map<String, dynamic>),
       midiaTitulo: json['midiaTitulo'] as String? ?? '',
+      midiaId: (json['midiaId'] as num?)?.toInt(),
       comentarioTexto: json['comentarioTexto'] as String?,
       statusNovo: json['statusNovo'] != null ? statusMidiaFromApi(json['statusNovo'] as String?) : null,
       criadoEm: json['criadoEm'] as String? ?? '',

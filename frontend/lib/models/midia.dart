@@ -46,7 +46,30 @@ String statusMidiaLabel(StatusMidia status) {
   }
 }
 
-enum OrigemMidia { manual, tmdb, omdb, anilist }
+/// Vocabulário fechado mirrorado à mão do backend (ver migration V17) -
+/// mesmo espírito de TipoMidia/StatusMidia serem mirrorados aqui, não
+/// buscados de um endpoint. Usado pelas opções do filtro de gênero.
+const List<String> todosOsGeneros = [
+  'Ação',
+  'Animação',
+  'Aventura',
+  'Comédia',
+  'Crime',
+  'Documentário',
+  'Drama',
+  'Fantasia',
+  'Faroeste',
+  'Ficção científica',
+  'Guerra',
+  'Mistério',
+  'Música',
+  'Reality',
+  'Romance',
+  'Terror',
+  'Thriller',
+];
+
+enum OrigemMidia { manual, tmdb }
 
 String origemMidiaToApi(OrigemMidia origem) => origem.name.toUpperCase();
 
@@ -128,6 +151,7 @@ class Midia {
   final List<Nota> notas;
   final int minutosEpisodiosAssistidos;
   final String criadoEm;
+  final List<String> generos;
 
   const Midia({
     required this.id,
@@ -146,6 +170,7 @@ class Midia {
     required this.notas,
     this.minutosEpisodiosAssistidos = 0,
     required this.criadoEm,
+    this.generos = const [],
   });
 
   /// MANUAL nunca tem tracking de episódio; filme nunca tem, independente da origem.
@@ -169,6 +194,7 @@ class Midia {
       notas: (json['notas'] as List<dynamic>? ?? []).map((e) => Nota.fromJson(e as Map<String, dynamic>)).toList(),
       minutosEpisodiosAssistidos: (json['minutosEpisodiosAssistidos'] as num?)?.toInt() ?? 0,
       criadoEm: json['criadoEm'] as String? ?? '',
+      generos: (json['generos'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
     );
   }
 
@@ -198,6 +224,7 @@ class Midia {
       notas: notas ?? this.notas,
       minutosEpisodiosAssistidos: minutosEpisodiosAssistidos,
       criadoEm: criadoEm,
+      generos: generos,
     );
   }
 }

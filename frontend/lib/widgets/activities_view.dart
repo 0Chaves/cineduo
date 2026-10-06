@@ -11,8 +11,9 @@ import 'common.dart';
 class ActivitiesView extends StatelessWidget {
   final AppColors colors;
   final List<Atividade> atividades;
+  final ValueChanged<int> onSelectMidia;
 
-  const ActivitiesView({super.key, required this.colors, required this.atividades});
+  const ActivitiesView({super.key, required this.colors, required this.atividades, required this.onSelectMidia});
 
   @override
   Widget build(BuildContext context) {
@@ -73,25 +74,31 @@ class ActivitiesView extends StatelessWidget {
   }
 
   Widget _buildItem(AppColors colors, Atividade atividade) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          UserAvatar(nome: atividade.usuario.nome, avatarUrl: atividade.usuario.avatarUrl, colors: colors, size: 40),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildDescricao(colors, atividade),
-                const SizedBox(height: 4),
-                Text(formatarTempoRelativo(atividade.criadoEm),
-                    style: AppText.body(color: colors.textMuted, fontSize: 11, fontWeight: FontWeight.w600)),
-              ],
+    final midiaId = atividade.midiaId;
+    return InkWell(
+      // null desativa o toque (sem ripple) - caso de MIDIA_REMOVIDA e de
+      // atividades antigas, de antes dessa coluna existir no backend.
+      onTap: midiaId == null ? null : () => onSelectMidia(midiaId),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            UserAvatar(nome: atividade.usuario.nome, avatarUrl: atividade.usuario.avatarUrl, colors: colors, size: 40),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildDescricao(colors, atividade),
+                  const SizedBox(height: 4),
+                  Text(formatarTempoRelativo(atividade.criadoEm),
+                      style: AppText.body(color: colors.textMuted, fontSize: 11, fontWeight: FontWeight.w600)),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -108,7 +115,6 @@ class ActivitiesView extends StatelessWidget {
             TextSpan(text: atividade.usuario.nome, style: nomeStyle),
             TextSpan(text: ' adicionou um novo comentário em ', style: textoStyle),
             TextSpan(text: '"${atividade.midiaTitulo}"', style: tituloStyle),
-            TextSpan(text: ': "${atividade.comentarioTexto ?? ''}"', style: textoStyle.copyWith(color: colors.textSecondary)),
           ]),
         );
       case TipoAtividade.midiaAdicionada:

@@ -59,6 +59,17 @@ public class Usuario implements UserDetails {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
+    /**
+     * Vira false assim que o usuário cria ou entra numa lista pela primeira
+     * vez (ver ListaService.criarLista/entrarNaLista). O frontend usa isso -
+     * não o sucesso de uma chamada separada pra buscar a lista - pra decidir
+     * se mostra a tela de criar/entrar em lista, evitando que uma falha
+     * passageira de rede mostre essa tela pra quem já tem lista.
+     */
+    @Builder.Default
+    @Column(name = "primeiro_login", nullable = false)
+    private boolean primeiroLogin = true;
+
     @PrePersist
     protected void onCreate() {
         this.criadoEm = LocalDateTime.now();

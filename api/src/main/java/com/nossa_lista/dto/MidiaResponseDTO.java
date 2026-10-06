@@ -1,5 +1,6 @@
 package com.nossa_lista.dto;
 
+import com.nossa_lista.domain.Genero;
 import com.nossa_lista.domain.Midia;
 import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.domain.Nota;
@@ -32,7 +33,8 @@ public record MidiaResponseDTO(
         UsuarioResponseDTO adicionadoPor,
         List<NotaResponseDTO> notas,
         int minutosEpisodiosAssistidos,
-        LocalDateTime criadoEm
+        LocalDateTime criadoEm,
+        List<String> generos
 ) {
     public static MidiaResponseDTO from(MidiaLista item, List<Nota> notas, int minutosEpisodiosAssistidos) {
         Midia midia = item.getMidia();
@@ -52,7 +54,8 @@ public record MidiaResponseDTO(
                 UsuarioResponseDTO.from(item.getAdicionadoPor()),
                 notas.stream().map(NotaResponseDTO::from).toList(),
                 minutosEpisodiosAssistidos,
-                item.getCriadoEm()
+                item.getCriadoEm(),
+                midia.getGeneros().stream().map(Genero::getNome).sorted().toList()
         );
     }
 }

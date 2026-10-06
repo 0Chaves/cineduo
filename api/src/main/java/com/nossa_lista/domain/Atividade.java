@@ -45,6 +45,15 @@ public class Atividade {
     @Column(name = "midia_titulo", nullable = false)
     private String midiaTitulo;
 
+    /**
+     * Id da mídia no momento em que a atividade foi criada, pro frontend
+     * poder levar o usuário até a página dela. Sem FK (ver javadoc da classe)
+     * e nulo de propósito quando a mídia não existe mais no mesmo instante
+     * (MIDIA_REMOVIDA) ou em atividades anteriores a esta coluna.
+     */
+    @Column(name = "midia_id")
+    private Long midiaId;
+
     @Column(name = "comentario_texto", columnDefinition = "TEXT")
     private String comentarioTexto;
 

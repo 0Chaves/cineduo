@@ -20,4 +20,8 @@ public interface EpisodioRepository extends JpaRepository<Episodio, Long> {
 
     @Query("select e from Episodio e where e.temporada.midia.id = :midiaId")
     List<Episodio> findByMidiaId(@Param("midiaId") Long midiaId);
+
+    /** Episódios de temporadas regulares, excluindo Especiais (temporada.numero == 0 - ver Temporada). */
+    @Query("select e from Episodio e where e.temporada.midia.id = :midiaId and e.temporada.numero <> 0")
+    List<Episodio> findByMidiaIdSemEspeciais(@Param("midiaId") Long midiaId);
 }

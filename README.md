@@ -1,6 +1,6 @@
 # CineDuo
 
-App para casais/duplas organizarem juntos o que querem assistir: um cria uma lista, envia um código de convite para o parceiro entrar, e os dois adicionam filmes, séries e animes, avaliam individualmente (1 a 5) e comentam. Capa e sinopse são buscadas automaticamente (TMDB → OMDb → AniList).
+App para casais/duplas organizarem juntos o que querem assistir: um cria uma lista, envia um código de convite para o parceiro entrar, e os dois adicionam filmes, séries e animes, avaliam individualmente (1 a 5) e comentam. Capa e sinopse são buscadas automaticamente no TMDB.
 
 Monorepo com dois projetos:
 

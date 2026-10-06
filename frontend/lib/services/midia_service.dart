@@ -5,11 +5,8 @@ class MidiaService {
   final ApiClient _api;
   const MidiaService(this._api);
 
-  Future<List<ResultadoBuscaCatalogo>> buscarExterno({required String titulo, required TipoMidia tipo}) async {
-    final json = await _api.get(
-      '/midias/buscar-externo',
-      query: {'titulo': titulo, 'tipo': tipoMidiaToApi(tipo)},
-    );
+  Future<List<ResultadoBuscaCatalogo>> buscarExterno({required String titulo}) async {
+    final json = await _api.get('/midias/buscar-externo', query: {'titulo': titulo});
     return (json as List<dynamic>).map((e) => ResultadoBuscaCatalogo.fromJson(e as Map<String, dynamic>)).toList();
   }
 

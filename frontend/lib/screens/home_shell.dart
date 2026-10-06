@@ -101,7 +101,11 @@ class _HomeShellState extends State<HomeShell> {
           onOpenAddMidia: () => _openAddModal(context, colors),
         );
       case ActiveTab.atividades:
-        return ActivitiesView(colors: colors, atividades: app.atividades);
+        return ActivitiesView(
+          colors: colors,
+          atividades: app.atividades,
+          onSelectMidia: (id) => _openMidiaDetailById(context, colors, id),
+        );
       case ActiveTab.perfil:
         return AccountView(
           colors: colors,
@@ -128,6 +132,10 @@ class _HomeShellState extends State<HomeShell> {
       colors: colors,
       currentSort: app.sortBy,
       onApplySort: (s) => context.read<AppState>().setSortBy(s),
+      currentGenres: app.generoFilter,
+      onApplyGenres: (g) => context.read<AppState>().setGenreFilter(g),
+      currentTipo: app.tipoFilter,
+      onApplyTipo: (t) => context.read<AppState>().setTipoFilter(t),
     );
   }
 
@@ -136,13 +144,16 @@ class _HomeShellState extends State<HomeShell> {
     showAddMidiaModal(
       context: context,
       colors: colors,
-      onBuscarExterno: ({required titulo, required tipo}) => app.buscarExterno(titulo: titulo, tipo: tipo),
+      onBuscarExterno: ({required titulo}) => app.buscarExterno(titulo: titulo),
       onAdicionarExterno: ({required origem, required idExterno, required tipo}) =>
           app.adicionarMidiaExterna(origem: origem, idExterno: idExterno, tipo: tipo),
     );
   }
 
-  void _openMidiaDetail(BuildContext context, AppColors colors, Midia midia) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MidiaDetailScreen(colors: colors, midiaId: midia.id)));
+  void _openMidiaDetail(BuildContext context, AppColors colors, Midia midia) =>
+      _openMidiaDetailById(context, colors, midia.id);
+
+  void _openMidiaDetailById(BuildContext context, AppColors colors, int midiaId) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MidiaDetailScreen(colors: colors, midiaId: midiaId)));
   }
 }

@@ -28,6 +28,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
   bool _enviandoComentario = false;
   bool _sinopseExpandida = false;
   final _comentarioController = TextEditingController();
+  final _scrollController = ScrollController();
   StreamSubscription<int>? _comentariosAtualizadosSubscription;
 
   List<Temporada>? _temporadas;
@@ -62,6 +63,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
     _comentariosAtualizadosSubscription?.cancel();
     _episodiosAtualizadosSubscription?.cancel();
     _comentarioController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -212,31 +214,142 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
     );
   }
 
-  /// Série/anime com tracking de episódio: marcar "Assistido" pede confirmação
-  /// com a contagem, já que marca todos os episódios de uma vez. Filme, mídia
-  /// manual, ou série já assistida (reeditar a data) seguem o fluxo antigo.
+  /// Série/anime com tracking de episódio: marcar "Assistido" pergunta se os
+  /// especiais contam antes de marcar tudo (ver _abrirMarcarTodos) - mesmo
+  /// fluxo do botão "Marcar como assistido" abaixo das temporadas. Filme,
+  /// mídia manual, ou série já assistida (reeditar a data) seguem o fluxo antigo.
   Future<void> _clicarAssistido(Midia midia) async {
     if (midia.suportaEpisodios && midia.status != StatusMidia.assistido) {
-      final temporadas = _temporadas ?? await context.read<AppState>().listarTemporadas(widget.midiaId) ?? [];
-      final total = temporadas.fold<int>(0, (soma, t) => soma + t.episodios.length);
-      if (total > 0) {
-        final confirmar = await _confirmarMarcarTodos(total);
-        if (confirmar != true || !mounted) return;
-        final atualizadas = await context.read<AppState>().marcarTodosEpisodios(midia.id);
-        if (atualizadas != null && mounted) setState(() => _temporadas = atualizadas);
-        return;
-      }
+      await _abrirMarcarTodos(midia);
+      return;
     }
     await _marcarComoAssistido(midia);
   }
 
-  Future<bool?> _confirmarMarcarTodos(int total) {
+  /// Pergunta se os episódios especiais contam e marca os episódios
+  /// correspondentes como assistidos - compartilhado pelo toque na tag
+  /// "Assistido" e pelo botão "Marcar como assistido" abaixo das temporadas.
+  Future<void> _abrirMarcarTodos(Midia midia) async {
+    final temporadas = _temporadas ?? await context.read<AppState>().listarTemporadas(widget.midiaId) ?? [];
+    final total = temporadas.fold<int>(0, (soma, t) => soma + t.episodios.length);
+    if (total == 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Esta mídia não tem episódios para marcar.')));
+      }
+      return;
+    }
+    if (!mounted) return;
+    final incluirEspeciais = await _escolherEscopoMarcarTodos();
+    if (incluirEspeciais == null || !mounted) return;
+
+    final app = context.read<AppState>();
+    final atualizadas = await app.marcarTodosEpisodios(midia.id, incluirEspeciais: incluirEspeciais);
+    if (!mounted) return;
+    if (atualizadas == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(app.erro ?? 'Não foi possível concluir a ação.')));
+      return;
+    }
+    setState(() => _temporadas = atualizadas);
+  }
+
+  /// null = cancelado, false = só temporadas regulares, true = inclui especiais.
+  Future<bool?> _escolherEscopoMarcarTodos() {
     return showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: widget.colors.surface,
-        title: Text('Marcar como assistido?', style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
-        content: Text('Isso vai marcar os $total episódios como assistidos, continuar?',
+        title: Text('Marcar como assistido', style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
+        content: Text('Os episódios especiais também entram?',
+            style: AppText.body(color: widget.colors.textSecondary, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text('Cancelar', style: AppText.body(color: widget.colors.textMuted, fontSize: 13)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('Apenas temporadas principais',
+                style: AppText.body(color: widget.colors.textSecondary, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('Tudo (incluindo especiais)',
+                style: AppText.body(color: widget.colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Toque no botão de "temporada completa" dentro do card (não no card como
+  /// um todo, que só expande/recolhe) - marca ou desmarca de uma vez todos
+  /// os episódios daquela temporada, sempre com confirmação antes.
+  Future<void> _alternarTemporada(Temporada temporada, bool novoAssistido) async {
+    final confirmar = await _confirmarAlternarTemporada(temporada, novoAssistido);
+    if (confirmar != true || !mounted) return;
+    final app = context.read<AppState>();
+    final atualizadas = await app.marcarTemporada(widget.midiaId, temporada.id, novoAssistido);
+    if (!mounted) return;
+    if (atualizadas == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(app.erro ?? 'Não foi possível concluir a ação.')));
+      return;
+    }
+    setState(() => _temporadas = atualizadas);
+  }
+
+  Future<bool?> _confirmarAlternarTemporada(Temporada temporada, bool novoAssistido) {
+    final total = temporada.episodios.length;
+    final plural = total == 1 ? '' : 's';
+    final titulo = novoAssistido ? 'Marcar temporada como assistida?' : 'Desmarcar temporada?';
+    final mensagem = novoAssistido
+        ? 'Isso vai marcar os $total episódio$plural de "${temporada.rotulo}" como assistidos.'
+        : 'Isso vai desmarcar os $total episódio$plural de "${temporada.rotulo}".';
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: widget.colors.surface,
+        title: Text(titulo, style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
+        content: Text(mensagem, style: AppText.body(color: widget.colors.textSecondary, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('Cancelar', style: AppText.body(color: widget.colors.textMuted, fontSize: 13)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(novoAssistido ? 'Marcar' : 'Desmarcar',
+                style: AppText.body(color: widget.colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Série/anime com progresso de episódio: voltar pra Fila reseta esse
+  /// progresso no servidor (ver MidiaService.atualizarStatus) - confirma
+  /// antes, já que apaga o que já tinha sido marcado.
+  Future<void> _clicarFila(Midia midia) async {
+    if (midia.suportaEpisodios) {
+      final temporadas = _temporadas ?? await context.read<AppState>().listarTemporadas(widget.midiaId) ?? [];
+      final assistidos = temporadas.fold<int>(0, (soma, t) => soma + t.totalAssistidos);
+      if (assistidos > 0) {
+        if (!mounted) return;
+        final confirmar = await _confirmarMoverParaFila(assistidos);
+        if (confirmar != true || !mounted) return;
+      }
+    }
+    await _executarComFeedback(() => context.read<AppState>().atualizarStatusMidia(midia.id, StatusMidia.fila));
+  }
+
+  Future<bool?> _confirmarMoverParaFila(int assistidos) {
+    final plural = assistidos == 1 ? '' : 's';
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: widget.colors.surface,
+        title: Text('Mover para Fila?', style: AppText.display(color: widget.colors.textPrimary, fontSize: 16)),
+        content: Text('Deseja mover para Fila e remover $assistidos episódio$plural visto$plural?',
             style: AppText.body(color: widget.colors.textSecondary, fontSize: 13)),
         actions: [
           TextButton(
@@ -245,12 +358,23 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text('Marcar tudo',
+            child: Text('Mover para Fila',
                 style: AppText.body(color: widget.colors.accent, fontSize: 13, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
     );
+  }
+
+  void _aoTocarStatus(Midia midia, StatusMidia status) {
+    switch (status) {
+      case StatusMidia.assistido:
+        _clicarAssistido(midia);
+      case StatusMidia.fila:
+        _clicarFila(midia);
+      default:
+        _executarComFeedback(() => context.read<AppState>().atualizarStatusMidia(midia.id, status));
+    }
   }
 
   Future<void> _executarComFeedback(Future<bool> Function() acao) async {
@@ -282,42 +406,103 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
 
     return Scaffold(
       backgroundColor: colors.background,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: colors.background,
+        backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: IconThemeData(color: colors.textPrimary),
+        leading: Padding(
+          padding: const EdgeInsets.all(8),
+          child: InkWell(
+            onTap: () => Navigator.of(context).pop(),
+            borderRadius: BorderRadius.circular(18),
+            child: _iconeCircularAppBar(Icons.arrow_back),
+          ),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: PopupMenuButton<String>(
+              color: colors.surface,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              onSelected: (valor) {
+                if (valor == 'remover') _confirmarRemover(midia);
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'remover',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline, color: colors.accent, size: 18),
+                      const SizedBox(width: 10),
+                      Text('Remover da lista',
+                          style: AppText.body(color: colors.accent, fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ],
+              child: _iconeCircularAppBar(Icons.more_vert),
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeaderBar(colors, midia),
-                  _buildStatusRow(colors, midia),
-                  _buildRatingRow(colors, minhaNota, parceiro, notaParceiro),
-                  if (midia.suportaEpisodios) ...[
-                    const SizedBox(height: 8),
-                    TemporadasSection(
-                      colors: colors,
-                      carregando: _carregandoTemporadas,
-                      erro: _erroTemporadas,
-                      temporadas: _temporadas ?? const [],
-                      onToggleEpisodio: _alternarEpisodio,
-                      onTentarNovamente: _carregarTemporadas,
-                    ),
-                  ],
-                  const Divider(height: 24),
-                  _carregandoComentarios
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: Center(child: CircularProgressIndicator(color: colors.accent)),
-                        )
-                      : _buildComentarios(colors, usuarioAtual),
-                ],
-              ),
+            child: Stack(
+              children: [
+                _buildBanner(colors, midia),
+                SingleChildScrollView(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(height: _alturaBanner(context)),
+                      // Fundo opaco: é o que faz este bloco cobrir o banner
+                      // de verdade conforme sobe, em vez de deixá-lo
+                      // transparecer por baixo durante a rolagem.
+                      Container(
+                        color: colors.background,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildInfo(colors, midia),
+                            _buildStatusRow(colors, midia),
+                            _buildRatingRow(colors, minhaNota, parceiro, notaParceiro),
+                            if (midia.suportaEpisodios) ...[
+                              const SizedBox(height: 8),
+                              TemporadasSection(
+                                colors: colors,
+                                carregando: _carregandoTemporadas,
+                                erro: _erroTemporadas,
+                                temporadas: _temporadas ?? const [],
+                                onToggleEpisodio: _alternarEpisodio,
+                                onToggleTemporada: _alternarTemporada,
+                                onTentarNovamente: _carregarTemporadas,
+                              ),
+                              Center(
+                                child: TextButton(
+                                  onPressed: () => _abrirMarcarTodos(midia),
+                                  child: Text('Marcar como assistido',
+                                      style: AppText.body(color: colors.accent, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                                ),
+                              ),
+                            ],
+                            const Divider(height: 24),
+                            _carregandoComentarios
+                                ? Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 24),
+                                    child: Center(child: CircularProgressIndicator(color: colors.accent)),
+                                  )
+                                : _buildComentarios(colors, usuarioAtual),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _buildFadeDoBanner(colors),
+              ],
             ),
           ),
           SafeArea(top: false, child: _buildComposer(colors)),
@@ -326,66 +511,140 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
     );
   }
 
-  Widget _buildHeaderBar(AppColors colors, Midia midia) {
+  /// Ícone usado tanto no botão de voltar quanto no de abrir o menu - fundo
+  /// escuro translúcido fixo (não as cores do tema), porque flutua sobre uma
+  /// imagem de capa arbitrária, não sobre o background normal do app.
+  Widget _iconeCircularAppBar(IconData icon) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.black38),
+      child: Icon(icon, color: Colors.white, size: 20),
+    );
+  }
+
+  /// Altura cheia do banner (2/3 da tela) - compartilhada entre o banner em
+  /// si e o espaçador que abre espaço pra ele no topo do conteúdo rolável.
+  double _alturaBanner(BuildContext context) => MediaQuery.of(context).size.height * 2 / 3;
+
+  /// Banner full-bleed cobrindo 2/3 da tela. Fica atrás do conteúdo rolável
+  /// num Stack (não dentro do próprio scroll) e sobe à metade da velocidade
+  /// dele conforme rola - efeito de paralaxe em duas camadas: o conteúdo
+  /// cobre o banner progressivamente, mas o banner também desliza pra cima
+  /// enquanto isso, em vez de ficar parado feito header fixo. O fade de
+  /// transição mora em _buildFadeDoBanner, não aqui - ver o comentário lá.
+  Widget _buildBanner(AppColors colors, Midia midia) {
+    final altura = _alturaBanner(context);
+    return AnimatedBuilder(
+      animation: _scrollController,
+      builder: (context, child) {
+        final offset = _scrollController.hasClients ? _scrollController.offset : 0.0;
+        final deslocamento = (offset * 0.5).clamp(0.0, altura);
+        return Positioned(
+          top: -deslocamento,
+          left: 0,
+          right: 0,
+          height: altura,
+          child: child!,
+        );
+      },
+      child: NetworkPoster(url: midia.capaUrl, colors: colors),
+    );
+  }
+
+  /// Fade de transição entre o banner e o conteúdo - separado do banner de
+  /// propósito. Se o gradiente vivesse dentro do banner (que sobe à metade
+  /// da velocidade do scroll), ele se desalinharia do topo do bloco opaco de
+  /// conteúdo (que sobe a 1x) assim que a rolagem começasse. Em vez disso,
+  /// esta faixa acompanha o conteúdo 1-pra-1 - sempre fica bem na costura
+  /// entre as duas camadas, seja essa costura sobre o banner ou já sobre o
+  /// próprio conteúdo. IgnorePointer porque é só visual, por cima de tudo.
+  Widget _buildFadeDoBanner(AppColors colors) {
+    final altura = _alturaBanner(context);
+    // AnimatedBuilder precisa ficar direto no Stack (sem IgnorePointer por
+    // fora): Positioned só posiciona de verdade quando o Stack é o ancestral
+    // RenderObjectWidget mais próximo dele. Com algo no meio, o Positioned
+    // aplica seus dados no lugar errado e este filho vira "não posicionado",
+    // esticando pra tela inteira em vez de ficar confinado à faixa do fade -
+    // foi exatamente o branco cobrindo tudo relatado depois do teste no
+    // celular. IgnorePointer entra por dentro, só em volta do DecoratedBox.
+    return AnimatedBuilder(
+      animation: _scrollController,
+      builder: (context, child) {
+        final offset = _scrollController.hasClients ? _scrollController.offset : 0.0;
+        // A costura é onde o conteúdo opaco começa (acompanha o scroll 1x).
+        // O fade tem que TERMINAR bem nela, não começar ali - senão a faixa
+        // cai dentro do próprio conteúdo (status, nota) e lava as cores por
+        // cima em vez de só servir de transição sobre o banner.
+        final costura = altura - offset.clamp(0.0, double.infinity);
+        return Positioned(
+          top: costura - altura * 0.4,
+          left: 0,
+          right: 0,
+          height: altura * 0.4,
+          child: child!,
+        );
+      },
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [colors.background.withValues(alpha: 0), colors.background],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfo(AppColors colors, Midia midia) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (midia.capaUrl != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: SizedBox(width: 56, height: 80, child: NetworkPoster(url: midia.capaUrl, colors: colors)),
-            ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(midia.titulo,
-                    style: AppText.display(color: colors.textPrimary, fontSize: 19, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    tipoMidiaLabel(midia.tipo),
-                    if (midia.ano != null) '${midia.ano}',
-                  ].join(' • '),
-                  style: AppText.body(color: colors.textSecondary, fontSize: 11.5, fontWeight: FontWeight.w600),
-                ),
-                if (midia.status == StatusMidia.assistido && midia.dataAssistido != null) ...[
-                  const SizedBox(height: 4),
-                  GestureDetector(
-                    onTap: () => _marcarComoAssistido(midia),
-                    child: Row(
-                      children: [
-                        Icon(Icons.event_available, size: 12, color: colors.accent),
-                        const SizedBox(width: 4),
-                        Text('Assistido em ${_formatarData(midia.dataAssistido!)}',
-                            style: AppText.body(color: colors.accent, fontSize: 11, fontWeight: FontWeight.w700)),
-                        const SizedBox(width: 5),
-                        Icon(Icons.edit, size: 11, color: colors.textMuted),
-                      ],
-                    ),
-                  ),
-                ],
-                if (midia.sinopse != null && midia.sinopse!.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  _buildSinopse(colors, midia.sinopse!),
-                ],
-              ],
-            ),
+          Text(midia.titulo,
+              textAlign: TextAlign.start,
+              style: AppText.display(color: colors.textPrimary, fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          Text(
+            [
+              tipoMidiaLabel(midia.tipo),
+              if (midia.ano != null) '${midia.ano}',
+              if (midia.generos.isNotEmpty) midia.generos.join('/'),
+            ].join(' • '),
+            textAlign: TextAlign.start,
+            style: AppText.body(color: colors.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
           ),
-          IconButton(
-            icon: Icon(Icons.delete_outline, color: colors.accent),
-            onPressed: () => _confirmarRemover(midia),
-          ),
+          if (midia.status == StatusMidia.assistido && midia.dataAssistido != null) ...[
+            const SizedBox(height: 4),
+            GestureDetector(
+              onTap: () => _marcarComoAssistido(midia),
+              child: Row(
+                children: [
+                  Icon(Icons.event_available, size: 12, color: colors.accent),
+                  const SizedBox(width: 4),
+                  Text('Assistido em ${_formatarData(midia.dataAssistido!)}',
+                      style: AppText.body(color: colors.accent, fontSize: 11, fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 5),
+                  Icon(Icons.edit, size: 11, color: colors.textMuted),
+                ],
+              ),
+            ),
+          ],
+          if (midia.sinopse != null && midia.sinopse!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _buildSinopse(colors, midia.sinopse!),
+          ],
         ],
       ),
     );
   }
 
   Widget _buildSinopse(AppColors colors, String sinopse) {
-    final style = AppText.body(color: colors.textMuted, fontSize: 11.5, height: 1.3);
+    final style = AppText.body(color: colors.textMuted, fontSize: 13, height: 1.3);
     return LayoutBuilder(
       builder: (context, constraints) {
         final tp = TextPainter(
@@ -398,6 +657,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(sinopse,
+                textAlign: TextAlign.justify,
                 maxLines: _sinopseExpandida ? null : 3,
                 overflow: _sinopseExpandida ? TextOverflow.visible : TextOverflow.ellipsis,
                 style: style),
@@ -430,11 +690,7 @@ class _MidiaDetailScreenState extends State<MidiaDetailScreen> {
                 // gastaria requisição. "Assistido" é exceção porque é por ele
                 // que se reedita a data assistida (ou, numa série, se dispara
                 // a confirmação de marcar todos os episódios).
-                onTap: isSelected && status != StatusMidia.assistido
-                    ? null
-                    : () => status == StatusMidia.assistido
-                        ? _clicarAssistido(midia)
-                        : _executarComFeedback(() => context.read<AppState>().atualizarStatusMidia(midia.id, status)),
+                onTap: isSelected && status != StatusMidia.assistido ? null : () => _aoTocarStatus(midia, status),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 9),

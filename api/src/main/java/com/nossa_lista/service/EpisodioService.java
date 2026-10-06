@@ -8,6 +8,7 @@ import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.domain.Temporada;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.BackfillDuracaoItemDTO;
+import com.nossa_lista.dto.BackfillEpisodiosAssistidosResponseDTO;
 import com.nossa_lista.dto.BackfillEpisodiosResponseDTO;
 import com.nossa_lista.enums.OrigemMidia;
 import com.nossa_lista.enums.StatusMidia;
@@ -114,13 +115,15 @@ public class EpisodioService {
     }
 
     @Transactional
-    public MidiaLista marcarTodos(Long midiaId, Usuario usuarioAtual) {
+    public MidiaLista marcarTodos(Long midiaId, boolean incluirEspeciais, Usuario usuarioAtual) {
         Lista lista = listaService.buscarMinhaLista(usuarioAtual);
         midiaListaRepository.findByMidiaIdAndListaIdParaAtualizacao(midiaId, lista.getId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
 
         MidiaLista item = midiaService.buscarComPermissao(midiaId, usuarioAtual);
-        List<Episodio> episodios = episodioRepository.findByMidiaId(midiaId);
+        List<Episodio> episodios = incluirEspeciais
+                ? episodioRepository.findByMidiaId(midiaId)
+                : episodioRepository.findByMidiaIdSemEspeciais(midiaId);
         if (episodios.isEmpty()) {
             throw new RegraDeNegocioException("Esta mídia não tem episódios para marcar.");
         }
@@ -132,6 +135,54 @@ public class EpisodioService {
                 .map(e -> EpisodioAssistido.builder().lista(lista).episodio(e).dataAssistido(agora).build())
                 .toList();
         episodioAssistidoRepository.saveAll(novos);
+
+        aplicarStatusDerivado(item, usuarioAtual);
+        listaEventBroker.midiaAtualizada(lista.getId());
+        listaEventBroker.episodiosAtualizados(lista.getId(), midiaId);
+        return item;
+    }
+
+    /**
+     * Marca ou desmarca de uma vez todos os episódios de UMA temporada (não
+     * da mídia inteira - ver marcarTodos) - usado pelo botão de "temporada
+     * completa" no card de cada temporada. Especiais entram normalmente
+     * aqui: diferente de marcarTodos (mídia inteira, onde especiais são
+     * opcionais), aqui a pessoa já escolheu explicitamente marcar/desmarcar
+     * aquela temporada específica, especial ou não.
+     */
+    @Transactional
+    public MidiaLista marcarTemporada(Long midiaId, Long temporadaId, boolean assistido, Usuario usuarioAtual) {
+        Lista lista = listaService.buscarMinhaLista(usuarioAtual);
+        midiaListaRepository.findByMidiaIdAndListaIdParaAtualizacao(midiaId, lista.getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Mídia não encontrada."));
+
+        MidiaLista item = midiaService.buscarComPermissao(midiaId, usuarioAtual);
+
+        Temporada temporada = temporadaRepository.findByIdComEpisodiosEMidia(temporadaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Temporada não encontrada."));
+        if (!temporada.getMidia().getId().equals(midiaId)) {
+            throw new RecursoNaoEncontradoException("Temporada não encontrada.");
+        }
+        List<Episodio> episodios = temporada.getEpisodios();
+        if (episodios.isEmpty()) {
+            throw new RegraDeNegocioException("Esta temporada não tem episódios para marcar.");
+        }
+
+        if (assistido) {
+            Set<Long> jaAssistidosIds = idsAssistidos(lista.getId(), midiaId);
+            LocalDateTime agora = LocalDateTime.now();
+            List<EpisodioAssistido> novos = episodios.stream()
+                    .filter(e -> !jaAssistidosIds.contains(e.getId()))
+                    .map(e -> EpisodioAssistido.builder().lista(lista).episodio(e).dataAssistido(agora).build())
+                    .toList();
+            episodioAssistidoRepository.saveAll(novos);
+        } else {
+            Set<Long> idsEpisodiosTemporada = episodios.stream().map(Episodio::getId).collect(Collectors.toSet());
+            List<EpisodioAssistido> paraRemover = episodioAssistidoRepository.findByListaIdAndMidiaId(lista.getId(), midiaId).stream()
+                    .filter(ea -> idsEpisodiosTemporada.contains(ea.getEpisodio().getId()))
+                    .toList();
+            episodioAssistidoRepository.deleteAll(paraRemover);
+        }
 
         aplicarStatusDerivado(item, usuarioAtual);
         listaEventBroker.midiaAtualizada(lista.getId());
@@ -153,6 +204,9 @@ public class EpisodioService {
     /**
      * Fonte de verdade: status deriva de quantos episódios a LISTA (não a
      * mídia - ela é compartilhada) marcou vs o total de episódios da mídia.
+     * Especiais (temporada.numero == 0 - ver Temporada) ficam de fora dessa
+     * conta: continuam marcáveis individualmente, mas não são pré-requisito
+     * pra ASSISTIDO - só as temporadas regulares são.
      * assistidos==total -> ASSISTIDO. assistidos>0 && status atual !=
      * ASSISTINDO -> ASSISTINDO (cobre tanto "1º episódio marcado, vindo de
      * FILA/DESISTIDO" quanto "desmarcar um episódio de série ASSISTIDO, que
@@ -160,11 +214,15 @@ public class EpisodioService {
      * deliberado, não uma omissão.
      */
     private void aplicarStatusDerivado(MidiaLista item, Usuario usuarioAtual) {
-        int total = episodioRepository.findByMidiaId(item.getMidia().getId()).size();
+        List<Episodio> episodiosRegulares = episodioRepository.findByMidiaIdSemEspeciais(item.getMidia().getId());
+        int total = episodiosRegulares.size();
         if (total == 0) {
             return;
         }
-        long assistidos = idsAssistidos(item.getLista().getId(), item.getMidia().getId()).size();
+        Set<Long> idsRegulares = episodiosRegulares.stream().map(Episodio::getId).collect(Collectors.toSet());
+        long assistidos = idsAssistidos(item.getLista().getId(), item.getMidia().getId()).stream()
+                .filter(idsRegulares::contains)
+                .count();
         StatusMidia statusAtual = item.getStatus();
         StatusMidia novoStatus = statusAtual;
 
@@ -216,7 +274,9 @@ public class EpisodioService {
                 for (MidiaLista item : midiaListaRepository.findByMidiaId(midia.getId())) {
                     if (item.getStatus() == StatusMidia.ASSISTIDO) {
                         LocalDateTime referencia = item.getDataAssistido() != null ? item.getDataAssistido() : item.getCriadoEm();
-                        marcarTodosParaBackfill(item.getLista(), midia.getId(), referencia);
+                        // sem especiais, mesma regra de aplicarStatusDerivado - não são
+                        // pré-requisito, então o backfill também não os marca de ofício.
+                        marcarTodosParaBackfill(item.getLista(), midia.getId(), referencia, false);
                         marcadosComoAssistido++;
                     }
                 }
@@ -230,21 +290,75 @@ public class EpisodioService {
     /**
      * Marca tudo como assistido pra uma lista específica, sem checar
      * permissão nem derivar status (a lista já está ASSISTIDO - é a
-     * pré-condição do backfill) - só usado aqui. Mesmo cuidado de
-     * MidiaService.aplicarDuracaoBackfill: backfillEpisodios() chama este
-     * método dentro da própria classe (self-invocation não passa pelo proxy
-     * do Spring, @Transactional não entra em vigor de fato) - saveAll()
-     * explícito garante a gravação mesmo assim.
+     * pré-condição de quem chama) - só usado pelos dois backfills abaixo.
+     * Mesmo cuidado de MidiaService.aplicarDuracaoBackfill: self-invocation
+     * não passa pelo proxy do Spring, @Transactional não entra em vigor de
+     * fato - saveAll() explícito garante a gravação mesmo assim.
      */
     @Transactional
-    public void marcarTodosParaBackfill(Lista lista, Long midiaId, LocalDateTime dataReferencia) {
-        List<Episodio> episodios = episodioRepository.findByMidiaId(midiaId);
+    public void marcarTodosParaBackfill(Lista lista, Long midiaId, LocalDateTime dataReferencia, boolean incluirEspeciais) {
+        List<Episodio> episodios = incluirEspeciais
+                ? episodioRepository.findByMidiaId(midiaId)
+                : episodioRepository.findByMidiaIdSemEspeciais(midiaId);
         Set<Long> jaAssistidosIds = idsAssistidos(lista.getId(), midiaId);
         List<EpisodioAssistido> novos = episodios.stream()
                 .filter(e -> !jaAssistidosIds.contains(e.getId()))
                 .map(e -> EpisodioAssistido.builder().lista(lista).episodio(e).dataAssistido(dataReferencia).build())
                 .toList();
         episodioAssistidoRepository.saveAll(novos);
+    }
+
+    /**
+     * Pra listas com status ASSISTIDO cuja contagem de episódios regulares
+     * assistidos ainda não cobre o total - "ficaram só com a tag, sem os
+     * episódios marcados" (ex: mídia com idExterno nulo até rodar
+     * MidiaService.backfillOrigemPerdida, sem como sincronizar episódio
+     * nenhum até então) - sem isso, minutosEpisodiosAssistidos (e o tempo
+     * assistido mostrado no perfil) ficava menor que o real. Sincroniza
+     * temporadas se ainda não tiver nenhuma e marca os episódios regulares
+     * que faltam, usando a dataAssistido da lista (ou criadoEm, se não
+     * tiver) como referência. Especiais ficam de fora de propósito, mesmo
+     * espírito de aplicarStatusDerivado - só os regulares entram na conta.
+     *
+     * Mesmo cuidado de backfillEpisodios: sem @Transactional no nível
+     * externo, por causa das chamadas HTTP de sincronização dentro do loop.
+     */
+    public BackfillEpisodiosAssistidosResponseDTO backfillEpisodiosAssistidos() {
+        List<MidiaLista> candidatas = midiaListaRepository.findByStatusComMidia(StatusMidia.ASSISTIDO);
+        int elegiveis = 0;
+        int completadas = 0;
+        List<BackfillDuracaoItemDTO> semEpisodios = new ArrayList<>();
+        List<BackfillDuracaoItemDTO> comErro = new ArrayList<>();
+
+        for (MidiaLista item : candidatas) {
+            Midia midia = item.getMidia();
+            if (!midia.suportaEpisodios()) {
+                continue;
+            }
+            elegiveis++;
+            try {
+                List<Temporada> temporadas = temporadaRepository.findByMidiaIdComEpisodiosOrderByNumero(midia.getId());
+                if (temporadas.isEmpty()) {
+                    temporadas = temporadaSincronizacaoService.buscarESincronizar(midia);
+                }
+                if (temporadas.isEmpty()) {
+                    semEpisodios.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), "Provedor não retornou episódios para este título."));
+                    continue;
+                }
+
+                List<Episodio> regulares = episodioRepository.findByMidiaIdSemEspeciais(midia.getId());
+                Set<Long> jaAssistidosIds = idsAssistidos(item.getLista().getId(), midia.getId());
+                boolean faltaAlgum = regulares.stream().anyMatch(e -> !jaAssistidosIds.contains(e.getId()));
+                if (faltaAlgum) {
+                    LocalDateTime referencia = item.getDataAssistido() != null ? item.getDataAssistido() : item.getCriadoEm();
+                    marcarTodosParaBackfill(item.getLista(), midia.getId(), referencia, false);
+                    completadas++;
+                }
+            } catch (Exception e) {
+                comErro.add(new BackfillDuracaoItemDTO(midia.getId(), midia.getTitulo(), e.getMessage()));
+            }
+        }
+        return new BackfillEpisodiosAssistidosResponseDTO(candidatas.size(), elegiveis, completadas, semEpisodios, comErro);
     }
 
     public record ResultadoListagem(List<Temporada> temporadas, Map<Long, LocalDateTime> assistidos) {

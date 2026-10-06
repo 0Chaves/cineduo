@@ -75,6 +75,7 @@ class AppState extends ChangeNotifier {
 
   bool _isBootstrapping = true;
   bool _isLoading = false;
+  bool _carregandoMinhaLista = false;
   String? _erro;
 
   AppThemeMode _themeMode = AppThemeMode.noir;
@@ -82,6 +83,8 @@ class AppState extends ChangeNotifier {
   String _searchQuery = '';
   StatusMidia _statusFilter = StatusMidia.fila;
   SortOption _sortBy = SortOption.recentlyAdded;
+  Set<String> _generoFilter = {};
+  TipoMidia? _tipoFilter;
 
   SharedPreferences? _prefs;
 
@@ -98,6 +101,7 @@ class AppState extends ChangeNotifier {
   List<Favorito> get favoritos => List.unmodifiable(_favoritos);
   bool get isBootstrapping => _isBootstrapping;
   bool get isLoading => _isLoading;
+  bool get carregandoMinhaLista => _carregandoMinhaLista;
   String? get erro => _erro;
   AppThemeMode get themeMode => _themeMode;
   /// E-mail salvo (preferência local pura, sem relação com a sessão/token) —
@@ -108,6 +112,8 @@ class AppState extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   StatusMidia get statusFilter => _statusFilter;
   SortOption get sortBy => _sortBy;
+  Set<String> get generoFilter => _generoFilter;
+  TipoMidia? get tipoFilter => _tipoFilter;
 
   AppState() {
     _api.onUnauthorized = _tentarRenovarToken;
@@ -168,12 +174,8 @@ class AppState extends ChangeNotifier {
       try {
         _usuarioAtual = await _authService.obterMe();
         _carregarUltimaAtividadeVista();
-        _minhaLista = await _listaService.minha();
-        if (_minhaLista != null) {
-          await _carregarMidiasSilenciosamente();
-          await _carregarAtividadesSilenciosamente();
-          await _carregarFavoritosSilenciosamente();
-          _conectarEventos();
+        if (!_usuarioAtual!.primeiroLogin) {
+          await carregarMinhaLista();
         }
       } on ApiException {
         // Servidor confirmou que o token é inválido/expirado.
@@ -190,6 +192,30 @@ class AppState extends ChangeNotifier {
 
     _isBootstrapping = false;
     notifyListeners();
+  }
+
+  /// Busca a lista do usuário e, se conseguir, tudo que depende dela (mídias,
+  /// atividades, favoritos, eventos em tempo real). Quem decide SE o usuário
+  /// tem lista é a flag `primeiroLogin` (ver AuthGate) - uma falha aqui não
+  /// significa mais "não tem lista", só "não deu pra carregar agora"; a tela
+  /// correspondente mostra um retry em vez de cair na tela de criar lista.
+  Future<void> carregarMinhaLista() async {
+    _carregandoMinhaLista = true;
+    notifyListeners();
+    try {
+      _minhaLista = await _listaService.minha();
+      if (_minhaLista != null) {
+        await _carregarMidiasSilenciosamente();
+        await _carregarAtividadesSilenciosamente();
+        await _carregarFavoritosSilenciosamente();
+        _conectarEventos();
+      }
+    } catch (_) {
+      _minhaLista = null;
+    } finally {
+      _carregandoMinhaLista = false;
+      notifyListeners();
+    }
   }
 
   Future<T?> _executar<T>(Future<T> Function() acao) async {
@@ -260,30 +286,13 @@ class AppState extends ChangeNotifier {
     await _tokenStorage.writeRefresh(resultado.refreshToken);
     _usuarioAtual = resultado.usuario;
     _carregarUltimaAtividadeVista();
-    try {
-      // ListaService.minha() já devolve null só pro 404 de verdade ("o
-      // usuário não tem lista"); qualquer outra falha (rede, timeout, backend
-      // instável logo após um deploy) ela relança. Tratar essas duas
-      // situações como se fossem a mesma coisa mandaria pra tela de
-      // criar/entrar em lista alguém que já TEM lista, só porque não deu pra
-      // confirmar a tempo - com o risco de clicar em "criar lista" e duplicar.
-      _minhaLista = await _listaService.minha();
-      if (_minhaLista != null) {
-        await _carregarMidiasSilenciosamente();
-        await _carregarAtividadesSilenciosamente();
-        await _carregarFavoritosSilenciosamente();
-        _conectarEventos();
-      }
-    } catch (e) {
-      // Não sabemos se o usuário tem lista ou não - desfaz o login em vez de
-      // arriscar mostrar a tela errada. Os tokens já gravados não atrapalham:
-      // uma nova tentativa de login simplesmente os sobrescreve.
-      _usuarioAtual = null;
-      _erro = e is ApiException ? e.mensagem : 'Login feito, mas não foi possível confirmar sua lista. Tente novamente.';
-      notifyListeners();
-      return false;
-    }
+    // Notifica já com o usuário definido - a AuthGate decide entre tela de
+    // criar lista e catálogo pela flag primeiroLogin, sem esperar o fetch da
+    // lista abaixo (que só serve pra carregar os DADOS de quem já tem uma).
     notifyListeners();
+    if (!resultado.usuario.primeiroLogin) {
+      await carregarMinhaLista();
+    }
     return true;
   }
 
@@ -334,6 +343,11 @@ class AppState extends ChangeNotifier {
     if (lista == null) return false;
     _minhaLista = lista;
     _aguardandoConfirmacaoConvite = true;
+    // O backend já virou a flag no banco (ver ListaService.criarLista) - isso
+    // só espelha localmente, já que a resposta aqui é a lista, não o usuário
+    // atualizado. Sem isso, a AuthGate ainda leria primeiroLogin=true e
+    // voltaria pra tela de criar lista ao confirmar o convite.
+    if (_usuarioAtual != null) _usuarioAtual = _usuarioAtual!.copyWith(primeiroLogin: false);
     _conectarEventos();
     notifyListeners();
     return true;
@@ -348,6 +362,7 @@ class AppState extends ChangeNotifier {
     final lista = await _executar(() => _listaService.entrar(codigoConvite));
     if (lista == null) return false;
     _minhaLista = lista;
+    if (_usuarioAtual != null) _usuarioAtual = _usuarioAtual!.copyWith(primeiroLogin: false);
     _conectarEventos();
     await _carregarMidiasSilenciosamente();
     await _carregarAtividadesSilenciosamente();
@@ -371,8 +386,8 @@ class AppState extends ChangeNotifier {
     if (resultado != null) _midias = resultado;
   }
 
-  Future<List<ResultadoBuscaCatalogo>?> buscarExterno({required String titulo, required TipoMidia tipo}) {
-    return _executar(() => _midiaService.buscarExterno(titulo: titulo, tipo: tipo));
+  Future<List<ResultadoBuscaCatalogo>?> buscarExterno({required String titulo}) {
+    return _executar(() => _midiaService.buscarExterno(titulo: titulo));
   }
 
   Future<bool> adicionarMidiaExterna({required OrigemMidia origem, required String idExterno, required TipoMidia tipo}) async {
@@ -426,8 +441,16 @@ class AppState extends ChangeNotifier {
     return resultado.episodio;
   }
 
-  Future<List<Temporada>?> marcarTodosEpisodios(int midiaId) async {
-    final resultado = await _executar(() => _temporadaService.marcarTodos(midiaId));
+  Future<List<Temporada>?> marcarTodosEpisodios(int midiaId, {required bool incluirEspeciais}) async {
+    final resultado = await _executar(() => _temporadaService.marcarTodos(midiaId, incluirEspeciais: incluirEspeciais));
+    if (resultado == null) return null;
+    _midias = _midias.map((m) => m.id == midiaId ? resultado.midia : m).toList();
+    notifyListeners();
+    return resultado.temporadas;
+  }
+
+  Future<List<Temporada>?> marcarTemporada(int midiaId, int temporadaId, bool assistido) async {
+    final resultado = await _executar(() => _temporadaService.marcarTemporada(midiaId, temporadaId, assistido));
     if (resultado == null) return null;
     _midias = _midias.map((m) => m.id == midiaId ? resultado.midia : m).toList();
     notifyListeners();
@@ -553,6 +576,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Vazio = mostra tudo (nenhum gênero marcado por padrão). Não-vazio filtra
+  /// por OR - basta a mídia ter um dos gêneros marcados.
+  void setGenreFilter(Set<String> generos) {
+    _generoFilter = generos;
+    notifyListeners();
+  }
+
+  /// Nulo = mostra todos os tipos (nenhum marcado por padrão, único select -
+  /// marcar outro tipo troca a seleção, marcar o já selecionado de novo limpa).
+  void setTipoFilter(TipoMidia? tipo) {
+    _tipoFilter = tipo;
+    notifyListeners();
+  }
+
   // ---- Dados derivados ----
 
   Map<StatusMidia, int> get totalCounts => {
@@ -571,6 +608,20 @@ class AppState extends ChangeNotifier {
       });
 
   int get totalMidiasAssistidas => totalCounts[StatusMidia.assistido] ?? 0;
+
+  /// Gênero com mais ocorrências entre as mídias assistidas (conta uma vez
+  /// por gênero por mídia, mídias com vários gêneros contam em cada um).
+  /// Nulo se nenhuma mídia assistida tiver gênero.
+  String? get generoMaisAssistido {
+    final contagem = <String, int>{};
+    for (final midia in _midias.where((m) => m.status == StatusMidia.assistido)) {
+      for (final genero in midia.generos) {
+        contagem[genero] = (contagem[genero] ?? 0) + 1;
+      }
+    }
+    if (contagem.isEmpty) return null;
+    return contagem.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+  }
 
   /// O outro membro da lista (a "dupla") - null se a lista ainda não tiver
   /// um segundo membro.
@@ -613,6 +664,8 @@ class AppState extends ChangeNotifier {
       if (_searchQuery.trim().isNotEmpty) {
         if (!midia.titulo.toLowerCase().contains(_searchQuery.toLowerCase())) return false;
       }
+      if (_tipoFilter != null && midia.tipo != _tipoFilter) return false;
+      if (_generoFilter.isNotEmpty && !_generoFilter.any(midia.generos.contains)) return false;
       return true;
     }).toList();
 

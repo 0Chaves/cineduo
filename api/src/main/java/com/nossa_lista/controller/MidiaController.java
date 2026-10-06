@@ -5,7 +5,6 @@ import com.nossa_lista.domain.MidiaLista;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.*;
 import com.nossa_lista.enums.StatusMidia;
-import com.nossa_lista.enums.TipoMidia;
 import com.nossa_lista.service.CatalogoService;
 import com.nossa_lista.service.ComentarioService;
 import com.nossa_lista.service.EpisodioService;
@@ -38,8 +37,8 @@ public class MidiaController {
     private final EpisodioService episodioService;
 
     @GetMapping("/buscar-externo")
-    public List<ResultadoBuscaCatalogoDTO> buscarExterno(@RequestParam String titulo, @RequestParam TipoMidia tipo) {
-        return catalogoService.buscar(titulo, tipo);
+    public List<ResultadoBuscaCatalogoDTO> buscarExterno(@RequestParam String titulo) {
+        return catalogoService.buscar(titulo);
     }
 
     @PostMapping("/externo")
@@ -116,8 +115,20 @@ public class MidiaController {
     }
 
     @PostMapping("/{id}/episodios/marcar-todos")
-    public EpisodioMarcarTodosResponseDTO marcarTodosEpisodios(@PathVariable Long id, @AuthenticationPrincipal Usuario usuarioAtual) {
-        MidiaLista item = episodioService.marcarTodos(id, usuarioAtual);
+    public EpisodioMarcarTodosResponseDTO marcarTodosEpisodios(@PathVariable Long id,
+                                                                 @RequestParam(defaultValue = "true") boolean incluirEspeciais,
+                                                                 @AuthenticationPrincipal Usuario usuarioAtual) {
+        MidiaLista item = episodioService.marcarTodos(id, incluirEspeciais, usuarioAtual);
+        var resultado = episodioService.listar(id, usuarioAtual);
+        var temporadas = resultado.temporadas().stream().map(t -> TemporadaResponseDTO.from(t, resultado.assistidos())).toList();
+        return new EpisodioMarcarTodosResponseDTO(paraDTO(item), temporadas);
+    }
+
+    @PatchMapping("/{id}/temporadas/{temporadaId}")
+    public EpisodioMarcarTodosResponseDTO marcarTemporada(@PathVariable Long id, @PathVariable Long temporadaId,
+                                                             @Valid @RequestBody EpisodioMarcarRequestDTO dto,
+                                                             @AuthenticationPrincipal Usuario usuarioAtual) {
+        MidiaLista item = episodioService.marcarTemporada(id, temporadaId, dto.assistido(), usuarioAtual);
         var resultado = episodioService.listar(id, usuarioAtual);
         var temporadas = resultado.temporadas().stream().map(t -> TemporadaResponseDTO.from(t, resultado.assistidos())).toList();
         return new EpisodioMarcarTodosResponseDTO(paraDTO(item), temporadas);

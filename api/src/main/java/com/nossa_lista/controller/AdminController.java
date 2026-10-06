@@ -3,10 +3,16 @@ package com.nossa_lista.controller;
 import com.nossa_lista.domain.Usuario;
 import com.nossa_lista.dto.AtualizacaoConteudoResponseDTO;
 import com.nossa_lista.dto.BackfillAssociacoesResponseDTO;
+import com.nossa_lista.dto.BackfillAtividadeMidiaIdResponseDTO;
 import com.nossa_lista.dto.BackfillDuracaoResponseDTO;
+import com.nossa_lista.dto.BackfillEpisodiosAssistidosResponseDTO;
 import com.nossa_lista.dto.BackfillEpisodiosResponseDTO;
+import com.nossa_lista.dto.BackfillGenerosResponseDTO;
+import com.nossa_lista.dto.BackfillOrigemPerdidaResponseDTO;
+import com.nossa_lista.dto.BackfillTipoAnimeResponseDTO;
 import com.nossa_lista.dto.MigracaoCatalogoResponseDTO;
 import com.nossa_lista.enums.UserRole;
+import com.nossa_lista.service.AtividadeService;
 import com.nossa_lista.service.EpisodioService;
 import com.nossa_lista.service.MidiaAtualizacaoService;
 import com.nossa_lista.service.MidiaMigracaoService;
@@ -33,6 +39,7 @@ public class AdminController {
     private final EpisodioService episodioService;
     private final MidiaMigracaoService midiaMigracaoService;
     private final MidiaAtualizacaoService midiaAtualizacaoService;
+    private final AtividadeService atividadeService;
 
     @PostMapping("/midias/backfill-duracao")
     public BackfillDuracaoResponseDTO backfillDuracao(@AuthenticationPrincipal Usuario usuarioAtual) {
@@ -79,6 +86,64 @@ public class AdminController {
     public AtualizacaoConteudoResponseDTO atualizarConteudo(@AuthenticationPrincipal Usuario usuarioAtual) {
         exigirAdmin(usuarioAtual);
         return midiaAtualizacaoService.atualizarConteudo();
+    }
+
+    /**
+     * Reclassifica SERIE -> ANIME nas mídias do TMDB que já existiam antes da
+     * detecção de anime existir (ver TmdbProvedorCatalogo.inferirTipo e
+     * MidiaService.backfillTipoAnime). Idempotente - seguro rodar mais de uma vez.
+     */
+    @PostMapping("/midias/backfill-tipo-anime")
+    public BackfillTipoAnimeResponseDTO backfillTipoAnime(@AuthenticationPrincipal Usuario usuarioAtual) {
+        exigirAdmin(usuarioAtual);
+        return midiaService.backfillTipoAnime();
+    }
+
+    /**
+     * Recupera midiaId em atividades criadas antes dessa coluna existir (ver
+     * migration V15 e AtividadeService.backfillMidiaId) - sem isso, notificações
+     * antigas na aba Atividades ficam sem link pra página da mídia. Idempotente.
+     */
+    @PostMapping("/atividades/backfill-midia-id")
+    public BackfillAtividadeMidiaIdResponseDTO backfillAtividadeMidiaId(@AuthenticationPrincipal Usuario usuarioAtual) {
+        exigirAdmin(usuarioAtual);
+        return atividadeService.backfillMidiaId();
+    }
+
+    /**
+     * Rebusca no TMDB (por título) as mídias que perderam o idExterno na
+     * migration V16 (origem OMDB/ANILIST, provedores removidos) e repovoa
+     * conteúdo (ver MidiaService.backfillOrigemPerdida). Rodar antes de
+     * backfill-episodios-assistidos - sem idExterno não há como sincronizar
+     * episódio nenhum. Idempotente.
+     */
+    @PostMapping("/midias/backfill-origem-perdida")
+    public BackfillOrigemPerdidaResponseDTO backfillOrigemPerdida(@AuthenticationPrincipal Usuario usuarioAtual) {
+        exigirAdmin(usuarioAtual);
+        return midiaService.backfillOrigemPerdida();
+    }
+
+    /**
+     * Pra listas com status Assistido numa série/anime mas sem os episódios
+     * regulares de fato marcados (ver EpisodioService.backfillEpisodiosAssistidos)
+     * - sem isso, o tempo assistido do perfil não refletia o que já foi
+     * assistido de verdade. Idempotente.
+     */
+    @PostMapping("/midias/backfill-episodios-assistidos")
+    public BackfillEpisodiosAssistidosResponseDTO backfillEpisodiosAssistidos(@AuthenticationPrincipal Usuario usuarioAtual) {
+        exigirAdmin(usuarioAtual);
+        return episodioService.backfillEpisodiosAssistidos();
+    }
+
+    /**
+     * Mídias importadas sem gênero associado - rebusca o detalhe no provedor
+     * e resolve pro vocabulário fechado (ver MidiaService.backfillGeneros).
+     * Rodar depois de backfill-origem-perdida, se aplicável. Idempotente.
+     */
+    @PostMapping("/midias/backfill-generos")
+    public BackfillGenerosResponseDTO backfillGeneros(@AuthenticationPrincipal Usuario usuarioAtual) {
+        exigirAdmin(usuarioAtual);
+        return midiaService.backfillGeneros();
     }
 
     private void exigirAdmin(Usuario usuarioAtual) {

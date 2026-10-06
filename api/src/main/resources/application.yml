@@ -31,8 +31,10 @@ server:
 # Deixe em branco para desabilitar um provedor sem quebrar o startup da aplicacao.
 tmdb:
   api-key: ${TMDB_API_KEY:}
-omdb:
-  api-key: ${OMDB_API_KEY:}
+# TVDB ainda nao esta implementado (ver TvdbProvedorCatalogo) - a chave ja fica
+# pronta aqui para quando a integracao de fato existir.
+tvdb:
+  api-key: ${TVDB_API_KEY:}
 
 ---
 # ==========================================

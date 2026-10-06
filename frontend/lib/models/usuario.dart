@@ -13,6 +13,7 @@ class Usuario {
   final bool ativo;
   final String criadoEm;
   final String? avatarUrl;
+  final bool primeiroLogin;
 
   const Usuario({
     required this.id,
@@ -22,6 +23,7 @@ class Usuario {
     required this.ativo,
     required this.criadoEm,
     this.avatarUrl,
+    required this.primeiroLogin,
   });
 
   factory Usuario.fromJson(Map<String, dynamic> json) {
@@ -33,6 +35,20 @@ class Usuario {
       ativo: json['ativo'] as bool? ?? true,
       criadoEm: json['criadoEm'] as String? ?? '',
       avatarUrl: json['avatarUrl'] as String?,
+      primeiroLogin: json['primeiroLogin'] as bool? ?? true,
+    );
+  }
+
+  Usuario copyWith({bool? primeiroLogin}) {
+    return Usuario(
+      id: id,
+      nome: nome,
+      email: email,
+      role: role,
+      ativo: ativo,
+      criadoEm: criadoEm,
+      avatarUrl: avatarUrl,
+      primeiroLogin: primeiroLogin ?? this.primeiroLogin,
     );
   }
 }
